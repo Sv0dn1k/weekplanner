@@ -1,0 +1,2642 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Picto Weekplanner</title>
+
+  <!-- Apple iPad / iOS Web App instellingen (opent schermvullend vanaf beginscherm) -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Weekplanner">
+  <meta name="theme-color" content="#FBF8F3">
+
+  <!-- Lettertype Inter (valt offline netjes terug op systeemfont van iPadOS) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!--
+    ======================================================================
+    PICTO WEEKPLANNER - KLEURRIJKE IPAD APP (VOOR NIET-LEZENDE KINDEREN)
+    ======================================================================
+    Privacyvriendelijke GitHub-versie (volledig zonder namen in de code!):
+      - Speciaal ontworpen voor iPadOS Safari & "Zet op beginscherm"
+      - Zachte, contrastrijke kindvriendelijke kleuren & grote aanraakvlakken
+      - Weekraster (Ma-Zo x Ochtend/Middag/Avond) & groot 3-koloms Dagraster
+      - Elke dag heeft een eigen herkenbaar dag-picto (Maan, Dino, Wolk,
+        Donder, Vlieger, Zandkasteel, Zon) in week- en dagoverzicht
+      - Volledige picto-set in kleur: man, vrouw, jongen, meisje & alle
+        duo's (licht én donker haar), konijnen eten, circus, vaste
+        activiteiten en alle 16 Nederlandse feestdagen (auto-datumdetectie)
+      - Optionele Nederlandse voorleesfunctie (Web Speech API) zodat kids
+        die nog niet kunnen lezen het woord op de iPad kunnen horen!
+      - Zachte beloningsgeluidjes (Web Audio API, zonder externe bestanden)
+      - Veeg naar links/rechts om van week of dag te wisselen
+      - Optioneel ouderslot met simpele rekensom
+      - Back-up is 100% uitwisselbaar met de Kobo Glo E-ink versie
+    ======================================================================
+  -->
+</head>
+<body class="bg-[#FBF8F3] text-[#2D2A26] font-['Inter',-apple-system,BlinkMacSystemFont,sans-serif] antialiased selection:bg-amber-200 min-h-screen overflow-x-hidden">
+
+  <!-- Hoofdcontainer van de applicatie -->
+  <div id="app-root" class="w-full max-w-[1320px] mx-auto px-3 sm:px-5 pt-3 pb-10">
+    <div class="p-8 text-center font-bold text-[#6E675F]">Picto Weekplanner wordt geladen...</div>
+  </div>
+
+  <!-- Laag voor modals (picto-kiezer, generator, beheer, ouderslot, bevestiging) -->
+  <div id="modal-root"></div>
+
+  <!-- Laag voor korte statusmelding (toast) -->
+  <div id="toast-root" class="pointer-events-none fixed bottom-5 left-1/2 -translate-x-1/2 z-50 w-max max-w-[90vw]"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* =====================================================================
+       * 1. KLEURPALETTEN & CONFIGURATIE
+       * ===================================================================== */
+      var STORAGE_KEY = 'ipad_picto_weekplanner_v1';
+
+      var DAY_NAMES = ['Maandag', 'Dinsdag', 'Woensdag', 'Donderdag', 'Vrijdag', 'Zaterdag', 'Zondag'];
+      var DAY_SHORT = ['Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za', 'Zo'];
+      var DAY_PICTOS = ['day_ma', 'day_di', 'day_wo', 'day_do', 'day_vr', 'day_za', 'day_zo'];
+      var DAY_PICTO_WORDS = ['Maan', 'Dino', 'Wolk', 'Donder', 'Vlieger', 'Zandkasteel', 'Zon'];
+      var MONTH_SHORT = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+      var MONTH_FULL = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
+      var PART_ORDER = ['ochtend', 'middag', 'avond'];
+      var PART_LABELS = { ochtend: 'Ochtend', middag: 'Middag', avond: 'Avond' };
+      var PART_ICONS = { ochtend: 'ui_sunrise', middag: 'ui_sun', avond: 'ui_moon' };
+
+      // Zachte, rustige dagdeel-stijlen (Scandinavisch pastel)
+      var PART_STYLES = {
+        ochtend: {
+          headBg: 'bg-[#FFF3D6]',
+          headText: 'text-[#7A4F01]',
+          colBg: 'bg-[#FFFBF0]',
+          border: 'border-[#F2DFB3]',
+          dayHead: 'bg-[#FFEDC2] border-[#EED394] text-[#7A4F01]',
+          dayCol: 'bg-[#FFFBF2]'
+        },
+        middag: {
+          headBg: 'bg-[#E2F1FC]',
+          headText: 'text-[#1D4E75]',
+          colBg: 'bg-[#F3F9FE]',
+          border: 'border-[#C5E0F5]',
+          dayHead: 'bg-[#D6ECFB] border-[#B4D7F2] text-[#1D4E75]',
+          dayCol: 'bg-[#F4FAFE]'
+        },
+        avond: {
+          headBg: 'bg-[#ECE7FA]',
+          headText: 'text-[#44337A]',
+          colBg: 'bg-[#F7F5FC]',
+          border: 'border-[#D5CCF0]',
+          dayHead: 'bg-[#E3DCF8] border-[#C5B9E9] text-[#44337A]',
+          dayCol: 'bg-[#F7F5FC]'
+        }
+      };
+
+      // Beschikbare kleurtjes voor kinderen (voor snelle visuele herkenning)
+      var KID_PALETTES = {
+        sky:     { label: 'Blauw',    badge: 'bg-[#2E7BB4] text-white', dot: 'bg-[#2E7BB4]', soft: 'bg-[#E6F2FB] border-[#9EC8E8] text-[#1D4E75]', hex: '#2E7BB4' },
+        coral:   { label: 'Koraal',   badge: 'bg-[#D95D5D] text-white', dot: 'bg-[#D95D5D]', soft: 'bg-[#FDECEC] border-[#F2B5B5] text-[#842C2C]', hex: '#D95D5D' },
+        sage:    { label: 'Groen',    badge: 'bg-[#3D8B63] text-white', dot: 'bg-[#3D8B63]', soft: 'bg-[#E7F5EE] border-[#A3D4BA] text-[#22543B]', hex: '#3D8B63' },
+        amber:   { label: 'Oker',     badge: 'bg-[#C9821E] text-white', dot: 'bg-[#C9821E]', soft: 'bg-[#FEF3DF] border-[#EFC986] text-[#784A09]', hex: '#C9821E' },
+        plum:    { label: 'Lila',     badge: 'bg-[#7459B8] text-white', dot: 'bg-[#7459B8]', soft: 'bg-[#F0EBFA] border-[#C6B7EA] text-[#44337A]', hex: '#7459B8' },
+        teal:    { label: 'Zeegroen', badge: 'bg-[#2D898B] text-white', dot: 'bg-[#2D898B]', soft: 'bg-[#E6F5F5] border-[#9CD3D4] text-[#1B5355]', hex: '#2D898B' }
+      };
+      var KID_PALETTE_KEYS = ['sky', 'coral', 'sage', 'amber', 'plum', 'teal'];
+
+      var PICTO_CATEGORIES = [
+        { id: 'all',          label: 'Alles' },
+        { id: 'activiteiten', label: 'Activiteiten' },
+        { id: 'mensen',       label: 'Mensen' },
+        { id: 'feestdagen',   label: 'Feestdagen' },
+        { id: 'dagen',        label: 'Dagen' },
+        { id: 'eigen',        label: 'Eigen' }
+      ];
+
+      var KID_AVATAR_CHOICES = [
+        'boy_light', 'boy_dark', 'girl_light', 'girl_dark',
+        'friend_boy', 'friend_girl', 'man_light', 'man_dark',
+        'woman_light', 'woman_dark', 'baby', 'star'
+      ];
+
+      var LETTER_BADGE_COLORS = ['#E88B8B', '#6BAED6', '#72B87D', '#F4B95E', '#9E8EC4', '#5BA4A4'];
+
+      /* =====================================================================
+       * 2. KLEURRIJKE SVG TEKENINGEN (viewBox 0 0 48 48, 100% offline SVG)
+       *    Licht haar = warm blond (#F4CE52)
+       *    Donker haar = diep espresso (#4A3222)
+       * ===================================================================== */
+      var INK = '#2D2A26';
+      var SKIN = '#FDE2C8';
+      var BLOND = '#F4CE52';
+      var BLOND_LINE = '#C99B1D';
+      var DARK_HAIR = '#4A3222';
+      var CHEEK = '#F7B2AD';
+
+      function drawManSvg(isLight) {
+        var hFill = isLight ? BLOND : DARK_HAIR;
+        var hLine = isLight ? BLOND_LINE : '#2C1C12';
+        return '' +
+          '<circle cx="24" cy="20" r="10.8" fill="' + SKIN + '" stroke="' + INK + '" stroke-width="2.2"/>' +
+          '<path d="M13.2 18c0-7.2 4.8-11.5 10.8-11.5S34.8 10.8 34.8 18c-2.2-3.2-6-4.8-10.8-4.8S15.4 14.8 13.2 18z" fill="' + hFill + '" stroke="' + INK + '" stroke-width="2" stroke-linejoin="round"/>' +
+          '<path d="M18 10.5c2 1.2 3.2 2 4.5 2.8" stroke="' + hLine + '" stroke-width="1.3" fill="none" stroke-linecap="round"/>' +
+          '<circle cx="17.2" cy="23.2" r="1.8" fill="' + CHEEK + '" opacity="0.65"/>' +
+          '<circle cx="30.8" cy="23.2" r="1.8" fill="' + CHEEK + '" opacity="0.65"/>' +
+          '<circle cx="20" cy="20.2" r="1.8" fill="' + INK + '"/>' +
+          '<circle cx="28" cy="20.2" r="1.8" fill="' + INK + '"/>' +
+          '<path d="M19.8 25.5c2.4 2.1 6 2.1 8.4 0" fill="none" stroke="' + INK + '" stroke-width="2" stroke-linecap="round"/>' +
+          '<path d="M8 44c1-8 6-12.5 16-12.5S39 36 40 44z" fill="#4A7C9B" stroke="' + INK + '" stroke-width="2.2" stroke-linejoin="round"/>' +
+          '<polygon points="19.5,31.5 24,39.5 28.5,31.5" fill="#FFFFFF" stroke="' + INK + '" stroke-width="1.6"/>' +
+          '<polygon points="22.7,32.5 24,39 25.3,32.5" fill="#D95D5D"/>';
+      }
+
+      function drawWomanSvg(isLight) {
+        var hFill = isLight ? BLOND : DARK_HAIR;
+        var hLine = isLight ? BLOND_LINE : '#2C1C12';
+        return '' +
+          '<path d="M10.5 34c-1.8-6-1.5-26 13.5-26s15.3 20 13.5 26c-2 2-4.2 1.8-5.2 0.8V19.5c0-4.8-3-7-8.3-7s-8.3 2.2-8.3 7v15.3c-1 1-3.2 1.2-5.2-0.8z" fill="' + hFill + '" stroke="' + INK + '" stroke-width="2" stroke-linejoin="round"/>' +
+          '<path d="M14 20v11M34 20v11" stroke="' + hLine + '" stroke-width="1.2" fill="none" stroke-linecap="round"/>' +
+          '<circle cx="24" cy="21" r="9.8" fill="' + SKIN + '" stroke="' + INK + '" stroke-width="2.2"/>' +
+          '<path d="M14.5 17.5c4-3.8 10.5-3.8 19 0-2.8-5.8-16.2-5.8-19 0z" fill="' + hFill + '" stroke="' + INK + '" stroke-width="1.7"/>' +
+          '<circle cx="17.5" cy="23.8" r="1.7" fill="' + CHEEK + '" opacity="0.65"/>' +
+          '<circle cx="30.5" cy="23.8" r="1.7" fill="' + CHEEK + '" opacity="0.65"/>' +
+          '<circle cx="20.4" cy="21" r="1.7" fill="' + INK + '"/>' +
+          '<circle cx="27.6" cy="21" r="1.7" fill="' + INK + '"/>' +
+          '<path d="M20 25.6c2.2 2.2 5.8 2.2 8 0" fill="none" stroke="' + INK + '" stroke-width="1.9" stroke-linecap="round"/>' +
+          '<path d="M11 44c1-7.5 6-11.5 13-11.5s12 4 13 11.5z" fill="#E37C7C" stroke="' + INK + '" stroke-width="2.2" stroke-linejoin="round"/>' +
+          '<path d="M24 36.2l-2.3-2.3c-1.4-1.3-3.4.5-2 2.1L24 40.3l4.3-4.3c1.4-1.6-.6-3.4-2-2.1L24 36.2z" fill="#FFFFFF"/>';
+      }
+
+      function drawBoySvg(isLight) {
+        var hFill = isLight ? BLOND : DARK_HAIR;
+        var hLine = isLight ? BLOND_LINE : '#2C1C12';
+        return '' +
+          '<circle cx="24" cy="21.5" r="10.8" fill="' + SKIN + '" stroke="' + INK + '" stroke-width="2.2"/>' +
+          '<path d="M13.2 18.8c0.8-6.8 5.2-10.2 8.2-10.4L22.5 4.5l3 3.6 3.5-2-0.8 4c3.4 1.2 6.2 4 6.6 8.7-3-2.8-6-4-9-4-2 0-3-1.8-4.8-1.8-2 2-4.8 3-7.8 5.8z" fill="' + hFill + '" stroke="' + INK + '" stroke-width="2" stroke-linejoin="round"/>' +
+          '<path d="M18.5 11.5c1.5 1 2.6 1.8 3.5 2.7" stroke="' + hLine + '" stroke-width="1.2" fill="none" stroke-linecap="round"/>' +
+          '<circle cx="17.2" cy="24.5" r="1.9" fill="' + CHEEK + '" opacity="0.7"/>' +
+          '<circle cx="30.8" cy="24.5" r="1.9" fill="' + CHEEK + '" opacity="0.7"/>' +
+          '<circle cx="20" cy="21.8" r="1.8" fill="' + INK + '"/>' +
+          '<circle cx="28" cy="21.8" r="1.8" fill="' + INK + '"/>' +
+          '<path d="M19.2 26.5c2.4 2.7 7.2 2.7 9.6 0" fill="none" stroke="' + INK + '" stroke-width="2" stroke-linecap="round"/>' +
+          '<path d="M11 43.5c1-7 6-11 13-11s12 4 13 11z" fill="#6BAED6" stroke="' + INK + '" stroke-width="2.2" stroke-linejoin="round"/>' +
+          '<path d="M19 33.2l5 5 5-5" fill="#FFFFFF" stroke="' + INK + '" stroke-width="1.8" stroke-linejoin="round"/>';
+      }
+
+      function drawGirlSvg(isLight) {
+        var hFill = isLight ? BLOND : DARK_HAIR;
+        var hLine = isLight ? BLOND_LINE : '#2C1C12';
+        return '' +
+          '<circle cx="10" cy="18.2" r="4.8" fill="' + hFill + '" stroke="' + INK + '" stroke-width="2"/>' +
+          '<circle cx="38" cy="18.2" r="4.8" fill="' + hFill + '" stroke="' + INK + '" stroke-width="2"/>' +
+          '<circle cx="24" cy="21.5" r="10.6" fill="' + SKIN + '" stroke="' + INK + '" stroke-width="2.2"/>' +
+          '<path d="M13.4 19.2c1-6.8 5.6-9.8 10.6-9.8s9.6 3 10.6 9.8c-4-3.8-7.8-4.8-10.6-2-2.8-2.8-6.6-1.8-10.6 2z" fill="' + hFill + '" stroke="' + INK + '" stroke-width="2" stroke-linejoin="round"/>' +
+          '<path d="M18.5 11.8c1.4 1.2 2.2 2.2 2.8 3.2" stroke="' + hLine + '" stroke-width="1.2" fill="none" stroke-linecap="round"/>' +
+          '<polygon points="12.2,13.6 16,16 12.2,18.2" fill="#E88B8B" stroke="' + INK + '" stroke-width="1.4"/>' +
+          '<polygon points="35.8,13.6 32,16 35.8,18.2" fill="#E88B8B" stroke="' + INK + '" stroke-width="1.4"/>' +
+          '<circle cx="17.2" cy="25" r="1.9" fill="' + CHEEK + '" opacity="0.7"/>' +
+          '<circle cx="30.8" cy="25" r="1.9" fill="' + CHEEK + '" opacity="0.7"/>' +
+          '<circle cx="20.2" cy="22.2" r="1.8" fill="' + INK + '"/>' +
+          '<circle cx="27.8" cy="22.2" r="1.8" fill="' + INK + '"/>' +
+          '<path d="M19.4 26.8c2.2 2.5 7 2.5 9.2 0" fill="none" stroke="' + INK + '" stroke-width="2" stroke-linecap="round"/>' +
+          '<path d="M12 43.5l4-10h16l4 10z" fill="#F29CB8" stroke="' + INK + '" stroke-width="2.2" stroke-linejoin="round"/>' +
+          '<circle cx="24" cy="38.5" r="2.2" fill="#FFFFFF" stroke="' + INK + '" stroke-width="1.3"/>';
+      }
+
+      function drawMiniBoy(cx, isLight, shirt) {
+        var hFill = isLight ? BLOND : DARK_HAIR;
+        return '' +
+          '<circle cx="' + cx + '" cy="23.5" r="7.6" fill="' + SKIN + '" stroke="' + INK + '" stroke-width="1.9"/>' +
+          '<path d="M' + (cx - 7.6) + ' 22c0.6-5.2 3.8-7.6 6.8-7.6L' + (cx + 1) + ' 11.5l1.8 3c2.4 0.8 4.4 3.2 4.8 7.5-2.6-2.4-5.2-3.2-7.6-2.2-2.4-1-5-0.2-7.6 2.2z" fill="' + hFill + '" stroke="' + INK + '" stroke-width="1.6" stroke-linejoin="round"/>' +
+          '<circle cx="' + (cx - 2.6) + '" cy="24" r="1.3" fill="' + INK + '"/>' +
+          '<circle cx="' + (cx + 2.6) + '" cy="24" r="1.3" fill="' + INK + '"/>' +
+          '<path d="M' + (cx - 3) + ' 27.6c1.5 1.8 4.5 1.8 6 0" fill="none" stroke="' + INK + '" stroke-width="1.6" stroke-linecap="round"/>' +
+          '<path d="M' + (cx - 8.5) + ' 42c0.8-5.5 3.6-8.5 8.5-8.5s7.7 3 8.5 8.5z" fill="' + shirt + '" stroke="' + INK + '" stroke-width="1.9" stroke-linejoin="round"/>';
+      }
+
+      function drawMiniGirl(cx, isLight, dress) {
+        var hFill = isLight ? BLOND : DARK_HAIR;
+        return '' +
+          '<circle cx="' + (cx - 7.8) + '" cy="20.8" r="2.9" fill="' + hFill + '" stroke="' + INK + '" stroke-width="1.6"/>' +
+          '<circle cx="' + (cx + 7.8) + '" cy="20.8" r="2.9" fill="' + hFill + '" stroke="' + INK + '" stroke-width="1.6"/>' +
+          '<circle cx="' + cx + '" cy="23.5" r="7.2" fill="' + SKIN + '" stroke="' + INK + '" stroke-width="1.9"/>' +
+          '<path d="M' + (cx - 7.2) + ' 22c0.8-5 3.8-7 7.2-7s6.4 2 7.2 7c-2.6-2.4-5.2-3-7.2-1.4-2-1.6-4.6-1-7.2 1.4z" fill="' + hFill + '" stroke="' + INK + '" stroke-width="1.6" stroke-linejoin="round"/>' +
+          '<circle cx="' + (cx - 2.4) + '" cy="24.2" r="1.3" fill="' + INK + '"/>' +
+          '<circle cx="' + (cx + 2.4) + '" cy="24.2" r="1.3" fill="' + INK + '"/>' +
+          '<path d="M' + (cx - 2.8) + ' 27.6c1.4 1.7 4.2 1.7 5.6 0" fill="none" stroke="' + INK + '" stroke-width="1.6" stroke-linecap="round"/>' +
+          '<path d="M' + (cx - 8.2) + ' 42l2.6-8.4h11.2l2.6 8.4z" fill="' + dress + '" stroke="' + INK + '" stroke-width="1.9" stroke-linejoin="round"/>';
+      }
+
+      var SVG_ART = {
+        /* --- MENSEN (LICHT & DONKER HAAR) --- */
+        man_light:       function () { return drawManSvg(true); },
+        man_dark:        function () { return drawManSvg(false); },
+        woman_light:     function () { return drawWomanSvg(true); },
+        woman_dark:      function () { return drawWomanSvg(false); },
+        boy_light:       function () { return drawBoySvg(true); },
+        boy_dark:        function () { return drawBoySvg(false); },
+        girl_light:      function () { return drawGirlSvg(true); },
+        girl_dark:       function () { return drawGirlSvg(false); },
+        boy_girl_light:  function () { return '<path d="M24 8.2l-1.7-1.7c-1.2-1-2.8.4-1.6 1.8L24 12l3.3-3.7c1.2-1.4-.4-2.8-1.6-1.8L24 8.2z" fill="#E86F7A"/>' + drawMiniBoy(13, true, '#6BAED6') + drawMiniGirl(35, true, '#F29CB8'); },
+        boy_girl_dark:   function () { return '<path d="M24 8.2l-1.7-1.7c-1.2-1-2.8.4-1.6 1.8L24 12l3.3-3.7c1.2-1.4-.4-2.8-1.6-1.8L24 8.2z" fill="#E86F7A"/>' + drawMiniBoy(13, false, '#6BAED6') + drawMiniGirl(35, false, '#F29CB8'); },
+        boy_boy_light:   function () { return '<polygon points="24,3.5 25.3,6.8 28.8,7.1 26.2,9.3 27,12.5 24,10.8 21,12.5 21.8,9.3 19.2,7.1 22.7,6.8" fill="#F4C242" stroke="' + INK + '" stroke-width="1"/>' + drawMiniBoy(13, true, '#6BAED6') + drawMiniBoy(35, true, '#72B87D'); },
+        boy_boy_dark:    function () { return '<polygon points="24,3.5 25.3,6.8 28.8,7.1 26.2,9.3 27,12.5 24,10.8 21,12.5 21.8,9.3 19.2,7.1 22.7,6.8" fill="#F4C242" stroke="' + INK + '" stroke-width="1"/>' + drawMiniBoy(13, false, '#6BAED6') + drawMiniBoy(35, false, '#72B87D'); },
+        girl_girl_light: function () { return '<path d="M24 8.2l-1.7-1.7c-1.2-1-2.8.4-1.6 1.8L24 12l3.3-3.7c1.2-1.4-.4-2.8-1.6-1.8L24 8.2z" fill="#E86F7A"/>' + drawMiniGirl(12.5, true, '#F29CB8') + drawMiniGirl(35.5, true, '#B39DDB'); },
+        girl_girl_dark:  function () { return '<path d="M24 8.2l-1.7-1.7c-1.2-1-2.8.4-1.6 1.8L24 12l3.3-3.7c1.2-1.4-.4-2.8-1.6-1.8L24 8.2z" fill="#E86F7A"/>' + drawMiniGirl(12.5, false, '#F29CB8') + drawMiniGirl(35.5, false, '#B39DDB'); },
+
+        /* --- OVERIGE FAMILIE & VRIENDJES --- */
+        grandpa: function () {
+          return '' +
+            '<circle cx="24" cy="23" r="10.8" fill="' + SKIN + '" stroke="' + INK + '" stroke-width="2.2"/>' +
+            '<path d="M13.2 20.5c0.4-3.8 1.5-5.5 3.4-6.8M34.8 20.5c-0.4-3.8-1.5-5.5-3.4-6.8" fill="none" stroke="#B8C0C8" stroke-width="3.2" stroke-linecap="round"/>' +
+            '<circle cx="19.5" cy="22.5" r="3.4" fill="#FFFFFF" fill-opacity="0.45" stroke="' + INK + '" stroke-width="1.9"/>' +
+            '<circle cx="28.5" cy="22.5" r="3.4" fill="#FFFFFF" fill-opacity="0.45" stroke="' + INK + '" stroke-width="1.9"/>' +
+            '<line x1="22.9" y1="22.5" x2="25.1" y2="22.5" stroke="' + INK + '" stroke-width="1.9"/>' +
+            '<circle cx="19.5" cy="22.5" r="1.2" fill="' + INK + '"/>' +
+            '<circle cx="28.5" cy="22.5" r="1.2" fill="' + INK + '"/>' +
+            '<path d="M18.5 28c2.2-1.8 4-1 5.5 0 1.5-1 3.3-1.8 5.5 0" fill="none" stroke="#9EA6AE" stroke-width="2.6" stroke-linecap="round"/>' +
+            '<path d="M11 44c1-7 6-10.5 13-10.5s12 3.5 13 10.5z" fill="#6D9886" stroke="' + INK + '" stroke-width="2.2"/>' +
+            '<path d="M19 34l5 5 5-5" fill="#FBF8F3" stroke="' + INK + '" stroke-width="1.8"/>';
+        },
+        grandma: function () {
+          return '' +
+            '<circle cx="24" cy="9.5" r="5.2" fill="#D9DDE2" stroke="' + INK + '" stroke-width="2"/>' +
+            '<circle cx="24" cy="22" r="10.4" fill="' + SKIN + '" stroke="' + INK + '" stroke-width="2.2"/>' +
+            '<path d="M14 20c2.5-6 17.5-6 20 0-3.5-2.5-6.5-3-10-1-3.5-2-6.5-1.5-10 1z" fill="#D9DDE2" stroke="' + INK + '" stroke-width="1.6"/>' +
+            '<circle cx="19.8" cy="22.5" r="3" fill="#FFFFFF" fill-opacity="0.45" stroke="' + INK + '" stroke-width="1.9"/>' +
+            '<circle cx="28.2" cy="22.5" r="3" fill="#FFFFFF" fill-opacity="0.45" stroke="' + INK + '" stroke-width="1.9"/>' +
+            '<line x1="22.8" y1="22.5" x2="25.2" y2="22.5" stroke="' + INK + '" stroke-width="1.9"/>' +
+            '<circle cx="19.8" cy="22.5" r="1.2" fill="' + INK + '"/>' +
+            '<circle cx="28.2" cy="22.5" r="1.2" fill="' + INK + '"/>' +
+            '<path d="M19.5 27.5c2 2.2 7 2.2 9 0" fill="none" stroke="' + INK + '" stroke-width="1.9" stroke-linecap="round"/>' +
+            '<path d="M11 44c1-7 6-10.5 13-10.5s12 3.5 13 10.5z" fill="#9E8EC4" stroke="' + INK + '" stroke-width="2.2"/>' +
+            '<circle cx="19" cy="36.2" r="1.6" fill="#FFFDF7"/><circle cx="24" cy="37.2" r="1.6" fill="#FFFDF7"/><circle cx="29" cy="36.2" r="1.6" fill="#FFFDF7"/>';
+        },
+        grandparents: function () {
+          return '' +
+            '<circle cx="13.5" cy="23.5" r="7.5" fill="' + SKIN + '" stroke="' + INK + '" stroke-width="1.9"/>' +
+            '<circle cx="10.8" cy="23" r="2.2" fill="#FFFFFF" fill-opacity="0.45" stroke="' + INK + '" stroke-width="1.5"/>' +
+            '<circle cx="16.2" cy="23" r="2.2" fill="#FFFFFF" fill-opacity="0.45" stroke="' + INK + '" stroke-width="1.5"/>' +
+            '<path d="M9.8 27.5c1.5-1.2 2.7-.5 3.7 0 1-.5 2.2-1.2 3.7 0" fill="none" stroke="#9EA6AE" stroke-width="2" stroke-linecap="round"/>' +
+            '<path d="M4.5 42c0.8-5.5 3.8-8.5 9-8.5s8.2 3 9 8.5z" fill="#6D9886" stroke="' + INK + '" stroke-width="1.9"/>' +
+            '<circle cx="34.5" cy="12.8" r="3.4" fill="#D9DDE2" stroke="' + INK + '" stroke-width="1.7"/>' +
+            '<circle cx="34.5" cy="23.5" r="7.5" fill="' + SKIN + '" stroke="' + INK + '" stroke-width="1.9"/>' +
+            '<circle cx="31.8" cy="23" r="2.2" fill="#FFFFFF" fill-opacity="0.45" stroke="' + INK + '" stroke-width="1.5"/>' +
+            '<circle cx="37.2" cy="23" r="2.2" fill="#FFFFFF" fill-opacity="0.45" stroke="' + INK + '" stroke-width="1.5"/>' +
+            '<path d="M31.4 27.2c1.6 1.6 4.6 1.6 6.2 0" fill="none" stroke="' + INK + '" stroke-width="1.6" stroke-linecap="round"/>' +
+            '<path d="M25.5 42c0.8-5.5 3.8-8.5 9-8.5s8.2 3 9 8.5z" fill="#9E8EC4" stroke="' + INK + '" stroke-width="1.9"/>' +
+            '<path d="M24 10.2l-1.9-1.8c-1.1-1-2.8.4-1.6 1.8L24 13.8l3.5-3.6c1.2-1.4-.5-2.8-1.6-1.8L24 10.2z" fill="#E86F7A"/>';
+        },
+        friend_boy: function () {
+          return '' +
+            '<polygon points="39,5 40.5,8.5 44,9 41.2,11.5 42,15 39,13.2 36,15 36.8,11.5 34,9 37.5,8.5" fill="#F4C242" stroke="' + INK + '" stroke-width="1.1"/>' +
+            '<circle cx="22" cy="23" r="10.5" fill="' + SKIN + '" stroke="' + INK + '" stroke-width="2.2"/>' +
+            '<path d="M11.5 20c0-6.5 4.8-10.5 10.5-10.5S32.5 13.5 32.5 20H11.5z" fill="#3D8B63" stroke="' + INK + '" stroke-width="2"/>' +
+            '<line x1="9" y1="20" x2="36" y2="20" stroke="#2D6A4F" stroke-width="3.2" stroke-linecap="round"/>' +
+            '<circle cx="18.2" cy="23.8" r="1.8" fill="' + INK + '"/>' +
+            '<circle cx="25.8" cy="23.8" r="1.8" fill="' + INK + '"/>' +
+            '<path d="M17.5 28.2c2.2 2.6 6.8 2.6 9 0" fill="none" stroke="' + INK + '" stroke-width="2" stroke-linecap="round"/>' +
+            '<path d="M10 43c1-6.5 5.5-9.5 12-9.5s11 3 12 9.5z" fill="#F4B95E" stroke="' + INK + '" stroke-width="2.2"/>';
+        },
+        friend_girl: function () {
+          return '' +
+            '<circle cx="38" cy="5.5" r="2.2" fill="#F29CB8"/><circle cx="38" cy="12.5" r="2.2" fill="#F29CB8"/><circle cx="34.5" cy="9" r="2.2" fill="#F29CB8"/><circle cx="41.5" cy="9" r="2.2" fill="#F29CB8"/>' +
+            '<circle cx="38" cy="9" r="2.1" fill="#F4C242" stroke="' + INK + '" stroke-width="1"/>' +
+            '<path d="M11 29c0-13 4-19 11-19s11 6 11 19h-4v-5H15v5h-4z" fill="#8D5B3E" stroke="' + INK + '" stroke-width="1.8"/>' +
+            '<circle cx="22" cy="23" r="9.6" fill="' + SKIN + '" stroke="' + INK + '" stroke-width="2.2"/>' +
+            '<path d="M12.8 19c4-3.5 14.4-3.5 18.4 0-2.5-5.5-15.9-5.5-18.4 0z" fill="#8D5B3E" stroke="' + INK + '" stroke-width="1.5"/>' +
+            '<circle cx="18.5" cy="23.5" r="1.7" fill="' + INK + '"/>' +
+            '<circle cx="25.5" cy="23.5" r="1.7" fill="' + INK + '"/>' +
+            '<path d="M17.5 27.6c2.2 2.4 6.8 2.4 9 0" fill="none" stroke="' + INK + '" stroke-width="2" stroke-linecap="round"/>' +
+            '<path d="M10 43c1-6.5 5.5-9.5 12-9.5s11 3 12 9.5z" fill="#5BA4A4" stroke="' + INK + '" stroke-width="2.2"/>';
+        },
+        baby: function () {
+          return '' +
+            '<circle cx="24" cy="22" r="11" fill="' + SKIN + '" stroke="' + INK + '" stroke-width="2.2"/>' +
+            '<path d="M24 11c-2.5-4.5 2.5-6 3.5-2" fill="none" stroke="#8D5B3E" stroke-width="2.4" stroke-linecap="round"/>' +
+            '<circle cx="20" cy="20.5" r="1.7" fill="' + INK + '"/>' +
+            '<circle cx="28" cy="20.5" r="1.7" fill="' + INK + '"/>' +
+            '<circle cx="24" cy="26.5" r="3.4" fill="#F29CB8" stroke="' + INK + '" stroke-width="1.8"/>' +
+            '<circle cx="24" cy="26.5" r="1.2" fill="#FFFFFF"/>' +
+            '<path d="M14 43c1-6.5 5-10 10-10s9 3.5 10 10z" fill="#B5DFCA" stroke="' + INK + '" stroke-width="2.2"/>';
+        },
+
+        /* --- ACTIVITEITEN --- */
+        school: function () {
+          return '' +
+            '<line x1="24" y1="4" x2="24" y2="12" stroke="' + INK + '" stroke-width="2.3"/>' +
+            '<polygon points="24,4 34,7.2 24,10.2" fill="#E86F6F" stroke="' + INK + '" stroke-width="1.2"/>' +
+            '<polygon points="6,23 24,11 42,23" fill="#D96B52" stroke="' + INK + '" stroke-width="2" stroke-linejoin="round"/>' +
+            '<rect x="9" y="23" width="30" height="19" rx="1.5" fill="#F8E7C9" stroke="' + INK + '" stroke-width="2.2"/>' +
+            '<circle cx="24" cy="19" r="3.4" fill="#FFFFFF" stroke="' + INK + '" stroke-width="1.6"/>' +
+            '<line x1="24" y1="19" x2="24" y2="17" stroke="' + INK + '" stroke-width="1.4"/>' +
+            '<line x1="24" y1="19" x2="25.6" y2="19.8" stroke="' + INK + '" stroke-width="1.4"/>' +
+            '<rect x="12.5" y="27.5" width="6.2" height="6.2" rx="1" fill="#8CC5E3" stroke="' + INK + '" stroke-width="1.6"/>' +
+            '<rect x="29.3" y="27.5" width="6.2" height="6.2" rx="1" fill="#8CC5E3" stroke="' + INK + '" stroke-width="1.6"/>' +
+            '<rect x="20.5" y="30.5" width="7" height="11.5" rx="1" fill="#8D5B3E" stroke="' + INK + '" stroke-width="1.8"/>';
+        },
+        opvang: function () {
+          return '' +
+            '<circle cx="24" cy="24" r="17" fill="#D4882A" stroke="' + INK + '" stroke-width="2.2"/>' +
+            '<circle cx="12" cy="11" r="4.8" fill="#E8A94A" stroke="' + INK + '" stroke-width="2"/>' +
+            '<circle cx="12" cy="11" r="2.2" fill="#FCE2B3"/>' +
+            '<circle cx="36" cy="11" r="4.8" fill="#E8A94A" stroke="' + INK + '" stroke-width="2"/>' +
+            '<circle cx="36" cy="11" r="2.2" fill="#FCE2B3"/>' +
+            '<circle cx="24" cy="25" r="11.5" fill="#F9CE6C" stroke="' + INK + '" stroke-width="2"/>' +
+            '<circle cx="19.5" cy="22.5" r="2" fill="' + INK + '"/>' +
+            '<circle cx="28.5" cy="22.5" r="2" fill="' + INK + '"/>' +
+            '<polygon points="21,26 27,26 24,29.5" fill="#8D4E2A"/>' +
+            '<path d="M24 29.5v2M19.5 31c1.5 2 3 2 4.5 0 1.5 2 3 2 4.5 0" fill="none" stroke="' + INK + '" stroke-width="1.9" stroke-linecap="round"/>' +
+            '<line x1="12.5" y1="27" x2="17" y2="27.8" stroke="' + INK + '" stroke-width="1.5" stroke-linecap="round"/>' +
+            '<line x1="12.5" y1="30.5" x2="17" y2="29.5" stroke="' + INK + '" stroke-width="1.5" stroke-linecap="round"/>' +
+            '<line x1="35.5" y1="27" x2="31" y2="27.8" stroke="' + INK + '" stroke-width="1.5" stroke-linecap="round"/>' +
+            '<line x1="35.5" y1="30.5" x2="31" y2="29.5" stroke="' + INK + '" stroke-width="1.5" stroke-linecap="round"/>';
+        },
+        swim: function () {
+          return '' +
+            '<circle cx="31" cy="15" r="5" fill="' + SKIN + '" stroke="' + INK + '" stroke-width="2"/>' +
+            '<path d="M27.5 13c1.8-2.5 5.2-2.5 7 0" fill="#4BA3C7" stroke="' + INK + '" stroke-width="1.6"/>' +
+            '<path d="M10 24c4-5 10-7 16-3l6 4" fill="none" stroke="' + INK + '" stroke-width="4" stroke-linecap="round"/>' +
+            '<path d="M4 31c4-4 8-4 12 0s8 4 12 0 8-4 12 0 4 2 4 2" fill="none" stroke="#3B9AD9" stroke-width="3.2" stroke-linecap="round"/>' +
+            '<path d="M4 39c4-4 8-4 12 0s8 4 12 0 8-4 12 0 4 2 4 2" fill="none" stroke="#76C0EC" stroke-width="3.2" stroke-linecap="round"/>' +
+            '<circle cx="15" cy="11" r="2.2" fill="#8CD0F5" stroke="#2B7BB3" stroke-width="1"/>' +
+            '<circle cx="21" cy="8" r="1.8" fill="#8CD0F5" stroke="#2B7BB3" stroke-width="1"/>';
+        },
+        outdoor: function () {
+          return '' +
+            '<circle cx="37" cy="11" r="5" fill="#F9C74F" stroke="' + INK + '" stroke-width="2"/>' +
+            '<path d="M37 2v2.5M37 17.5V20M28 11h2.5M43.5 11H46M30.5 4.5l1.8 1.8M41.7 15.7l1.8 1.8M43.5 4.5l-1.8 1.8M32.3 15.7l-1.8 1.8" stroke="#E09F1F" stroke-width="2" stroke-linecap="round"/>' +
+            '<line x1="10" y1="42" x2="10" y2="17" stroke="#8D5B3E" stroke-width="3.2" stroke-linecap="round"/>' +
+            '<line x1="6" y1="24" x2="10" y2="24" stroke="#8D5B3E" stroke-width="2.4"/>' +
+            '<line x1="6" y1="31" x2="10" y2="31" stroke="#8D5B3E" stroke-width="2.4"/>' +
+            '<line x1="6" y1="38" x2="10" y2="38" stroke="#8D5B3E" stroke-width="2.4"/>' +
+            '<line x1="10" y1="18" x2="19" y2="18" stroke="#E86F6F" stroke-width="3.2" stroke-linecap="round"/>' +
+            '<path d="M18 18c6 0 7 18 17 20" fill="none" stroke="#E86F6F" stroke-width="4.4" stroke-linecap="round"/>' +
+            '<line x1="3" y1="42" x2="45" y2="42" stroke="#6BB56B" stroke-width="3.4" stroke-linecap="round"/>';
+        },
+        monkey: function () {
+          return '' +
+            '<circle cx="9.5" cy="23" r="5" fill="#8D5B3E" stroke="' + INK + '" stroke-width="2"/>' +
+            '<circle cx="9.5" cy="23" r="2.2" fill="#F5DEC4"/>' +
+            '<circle cx="38.5" cy="23" r="5" fill="#8D5B3E" stroke="' + INK + '" stroke-width="2"/>' +
+            '<circle cx="38.5" cy="23" r="2.2" fill="#F5DEC4"/>' +
+            '<circle cx="24" cy="24" r="14" fill="#8D5B3E" stroke="' + INK + '" stroke-width="2.2"/>' +
+            '<ellipse cx="19" cy="21" rx="4.5" ry="5" fill="#F5DEC4"/>' +
+            '<ellipse cx="29" cy="21" rx="4.5" ry="5" fill="#F5DEC4"/>' +
+            '<ellipse cx="24" cy="30" rx="8.5" ry="6" fill="#F5DEC4"/>' +
+            '<circle cx="19" cy="21" r="2" fill="' + INK + '"/>' +
+            '<circle cx="29" cy="21" r="2" fill="' + INK + '"/>' +
+            '<circle cx="22" cy="27.5" r="1.2" fill="' + INK + '"/>' +
+            '<circle cx="26" cy="27.5" r="1.2" fill="' + INK + '"/>' +
+            '<path d="M18.5 31.5c2.5 2.5 8.5 2.5 11 0" fill="none" stroke="' + INK + '" stroke-width="2" stroke-linecap="round"/>';
+        },
+        rabbits_feed: function () {
+          return '' +
+            '<ellipse cx="13" cy="11.5" rx="3.2" ry="7.8" fill="#F7F4EE" stroke="' + INK + '" stroke-width="2.1"/>' +
+            '<ellipse cx="21" cy="11.5" rx="3.2" ry="7.8" fill="#F7F4EE" stroke="' + INK + '" stroke-width="2.1"/>' +
+            '<ellipse cx="13" cy="11.8" rx="1.2" ry="4.5" fill="#F2B6B6"/>' +
+            '<ellipse cx="21" cy="11.8" rx="1.2" ry="4.5" fill="#F2B6B6"/>' +
+            '<circle cx="17" cy="24" r="8.6" fill="#F7F4EE" stroke="' + INK + '" stroke-width="2.2"/>' +
+            '<circle cx="14" cy="22.5" r="1.5" fill="' + INK + '"/>' +
+            '<circle cx="20" cy="22.5" r="1.5" fill="' + INK + '"/>' +
+            '<polygon points="15.4,25.2 18.6,25.2 17,27.2" fill="#E88B8B"/>' +
+            '<path d="M17 27.2v1.6M14.5 28.4c1 1.4 2 1.4 2.5 0 0.5 1.4 1.5 1.4 2.5 0" fill="none" stroke="' + INK + '" stroke-width="1.5" stroke-linecap="round"/>' +
+            '<path d="M8.5 41c0-5 3.6-8.5 8.5-8.5s8.5 3.5 8.5 8.5z" fill="#F7F4EE" stroke="' + INK + '" stroke-width="2.2" stroke-linejoin="round"/>' +
+            '<circle cx="7.2" cy="38.5" r="2.6" fill="#F7F4EE" stroke="' + INK + '" stroke-width="1.9"/>' +
+            '<path d="M35 12c0-3 2-5 3-5M38 13c2-3 4-4 5-3M33 13c-1-3-3-4-4-3" fill="none" stroke="#5EA65E" stroke-width="2.4" stroke-linecap="round"/>' +
+            '<polygon points="32,14 41,14 35,28" fill="#F28C38" stroke="' + INK + '" stroke-width="1.9" stroke-linejoin="round"/>' +
+            '<line x1="34" y1="18" x2="39" y2="18" stroke="#FCE2B3" stroke-width="1.4"/>' +
+            '<line x1="34.5" y1="22" x2="37.5" y2="22" stroke="#FCE2B3" stroke-width="1.4"/>' +
+            '<circle cx="32" cy="33" r="1.9" fill="#9E6E46"/>' +
+            '<circle cx="36" cy="32" r="1.9" fill="#7D522E"/>' +
+            '<circle cx="40" cy="33" r="1.9" fill="#9E6E46"/>' +
+            '<polygon points="28,34 44,34 42,41 30,41" fill="#6BAED6" stroke="' + INK + '" stroke-width="2.2" stroke-linejoin="round"/>';
+        },
+        circus: function () {
+          return '' +
+            '<line x1="24" y1="4" x2="24" y2="12" stroke="' + INK + '" stroke-width="2.3"/>' +
+            '<polygon points="24,4 34,7.2 24,10.2" fill="#F4C242" stroke="' + INK + '" stroke-width="1.2"/>' +
+            '<polygon points="5,23 24,11 43,23" fill="#FFFDF7" stroke="' + INK + '" stroke-width="2.2" stroke-linejoin="round"/>' +
+            '<polygon points="11,23 24,11 19,23" fill="#D94A4A"/>' +
+            '<polygon points="29,23 24,11 37,23" fill="#D94A4A"/>' +
+            '<rect x="7" y="23" width="34" height="19" fill="#FFFDF7" stroke="' + INK + '" stroke-width="2.2"/>' +
+            '<rect x="11.5" y="23" width="5" height="19" fill="#D94A4A"/>' +
+            '<rect x="31.5" y="23" width="5" height="19" fill="#D94A4A"/>' +
+            '<path d="M19 42v-8c0-3.2 2.2-5 5-5s5 1.8 5 5v8z" fill="#3D314A" stroke="' + INK + '" stroke-width="1.6"/>' +
+            '<line x1="3" y1="42" x2="45" y2="42" stroke="#E0B66E" stroke-width="2.8" stroke-linecap="round"/>';
+        },
+        dance: function () {
+          return '' +
+            '<circle cx="22" cy="11" r="4.5" fill="' + SKIN + '" stroke="' + INK + '" stroke-width="2"/>' +
+            '<path d="M11 18l11-2 12-5" fill="none" stroke="' + INK + '" stroke-width="2.8" stroke-linecap="round"/>' +
+            '<polygon points="22,18 11,34 33,34" fill="#E980A6" stroke="' + INK + '" stroke-width="2" stroke-linejoin="round"/>' +
+            '<path d="M19 34l-3 9M25 34l5 8" fill="none" stroke="' + INK + '" stroke-width="2.8" stroke-linecap="round"/>' +
+            '<circle cx="38" cy="15" r="2.4" fill="#9E8EC4"/>' +
+            '<path d="M40 15V6l5-1.5v3" fill="none" stroke="#9E8EC4" stroke-width="2.2" stroke-linecap="round"/>';
+        },
+        sports: function () {
+          return '' +
+            '<circle cx="26" cy="24" r="14" fill="#FFFFFF" stroke="' + INK + '" stroke-width="2.4"/>' +
+            '<polygon points="26,17 32,21.5 29.8,28.5 22.2,28.5 20,21.5" fill="#2D2A26"/>' +
+            '<line x1="26" y1="10" x2="26" y2="17" stroke="' + INK + '" stroke-width="2"/>' +
+            '<line x1="32" y1="21.5" x2="39" y2="19" stroke="' + INK + '" stroke-width="2"/>' +
+            '<line x1="20" y1="21.5" x2="13" y2="19" stroke="' + INK + '" stroke-width="2"/>' +
+            '<line x1="29.8" y1="28.5" x2="34.5" y2="35" stroke="' + INK + '" stroke-width="2"/>' +
+            '<line x1="22.2" y1="28.5" x2="17.5" y2="35" stroke="' + INK + '" stroke-width="2"/>' +
+            '<line x1="3" y1="17" x2="9" y2="17" stroke="#6BAED6" stroke-width="2.8" stroke-linecap="round"/>' +
+            '<line x1="2" y1="24" x2="8" y2="24" stroke="#6BAED6" stroke-width="2.8" stroke-linecap="round"/>' +
+            '<line x1="4" y1="31" x2="10" y2="31" stroke="#6BAED6" stroke-width="2.8" stroke-linecap="round"/>';
+        },
+        sleep: function () {
+          return '' +
+            '<path d="M5 17v24M43 24v17M5 33h38" fill="none" stroke="#8D5B3E" stroke-width="3.2" stroke-linecap="round"/>' +
+            '<path d="M19 28h19a5 5 0 0 1 5 5v2H5v-3h14z" fill="#9E8EC4" stroke="' + INK + '" stroke-width="2" stroke-linejoin="round"/>' +
+            '<rect x="9" y="21" width="10" height="7" rx="3" fill="#FFFDF7" stroke="' + INK + '" stroke-width="2"/>' +
+            '<path d="M29 10h6l-6 7h6" fill="none" stroke="#5C6BC0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+            '<path d="M37 5h5l-5 6h5" fill="none" stroke="#7986CB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+            '<circle cx="14" cy="12" r="2.5" fill="#F4C242"/>';
+        },
+        free: function () {
+          return '' +
+            '<ellipse cx="24" cy="18" rx="11" ry="13.5" fill="#72C49A" stroke="' + INK + '" stroke-width="2.2"/>' +
+            '<path d="M18 12c1-2.5 3-4 5.5-4" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/>' +
+            '<polygon points="21,31.5 27,31.5 24,35" fill="#4C9C74"/>' +
+            '<path d="M24 35c-4 3 4 6-2 9" fill="none" stroke="' + INK + '" stroke-width="2" stroke-linecap="round"/>' +
+            '<circle cx="10" cy="10" r="2" fill="#F4C242"/>' +
+            '<circle cx="39" cy="12" r="2.2" fill="#E88B8B"/>' +
+            '<circle cx="40" cy="28" r="1.9" fill="#6BAED6"/>';
+        },
+        weekend: function () {
+          return '' +
+            '<path d="M4 13c12 10 28 10 40 0" fill="none" stroke="' + INK + '" stroke-width="2.2" stroke-linecap="round"/>' +
+            '<polygon points="7,16 14,19 9,28" fill="#E86F6F" stroke="' + INK + '" stroke-width="1.3"/>' +
+            '<polygon points="16,20 23,21 19,31" fill="#F4C242" stroke="' + INK + '" stroke-width="1.3"/>' +
+            '<polygon points="25,21 32,20 29,31" fill="#6BAED6" stroke="' + INK + '" stroke-width="1.3"/>' +
+            '<polygon points="34,19 41,16 39,28" fill="#72B87D" stroke="' + INK + '" stroke-width="1.3"/>' +
+            '<circle cx="14" cy="39" r="2.4" fill="#F29CB8"/>' +
+            '<circle cx="24" cy="41" r="2.6" fill="#6BAED6"/>' +
+            '<circle cx="34" cy="39" r="2.4" fill="#F4C242"/>' +
+            '<polygon points="24,4 25.5,7.5 29,8 26.2,10.5 27,14 24,12 21,14 21.8,10.5 19,8 22.5,7.5" fill="#F4C242" stroke="' + INK + '" stroke-width="1"/>';
+        },
+
+        /* --- 7 DAG-PICTO'S --- */
+        day_ma: function () {
+          return '' +
+            '<path d="M29 7a16 16 0 1 0 11 27.5A14 14 0 0 1 29 7z" fill="#5C6BC0" stroke="' + INK + '" stroke-width="2" stroke-linejoin="round"/>' +
+            '<polygon points="34,11 35.5,14.5 39,15 36.4,17.4 37.2,21 34,19 30.8,21 31.6,17.4 29,15 32.5,14.5" fill="#F9C74F" stroke="' + INK + '" stroke-width="1"/>' +
+            '<circle cx="38" cy="24" r="2" fill="#F9C74F"/>';
+        },
+        day_di: function () {
+          return '' +
+            '<path d="M8 38c3-1 5-4 6-8 1-4 4-8 10-8h3V13c0-4 3-7 7-7s7 3 7 6.5c0 3-2 5-5 5.5h-2v12c0 5-2 9-5 11H10c-2 0-3-2-2-3z" fill="#68B372" stroke="' + INK + '" stroke-width="2" stroke-linejoin="round"/>' +
+            '<circle cx="34.5" cy="11.5" r="2.2" fill="#FFFFFF"/>' +
+            '<circle cx="35.1" cy="11.5" r="1" fill="' + INK + '"/>' +
+            '<path d="M35 15.2c1.5 0.8 3 0.6 4.2-0.2" fill="none" stroke="' + INK + '" stroke-width="1.5" stroke-linecap="round"/>' +
+            '<circle cx="22" cy="27" r="2" fill="#B5E0BA"/>' +
+            '<circle cx="28" cy="31" r="2.4" fill="#B5E0BA"/>' +
+            '<rect x="19" y="39" width="4.5" height="5" rx="1" fill="#4D9457" stroke="' + INK + '" stroke-width="1.2"/>' +
+            '<rect x="27" y="39" width="4.5" height="5" rx="1" fill="#4D9457" stroke="' + INK + '" stroke-width="1.2"/>';
+        },
+        day_wo: function () {
+          return '' +
+            '<path d="M12 35c-4.2 0-7.5-3.2-7.5-7.2 0-3.5 2.5-6.4 5.9-7 1-5 5.4-8.8 10.6-8.8 4.4 0 8.2 2.6 9.8 6.4 1.1-0.4 2.2-0.6 3.4-0.6 5 0 9 3.9 9 8.6S39.2 35 34.2 35H12z" fill="#E3F2FD" stroke="#3B82C4" stroke-width="2.6" stroke-linejoin="round"/>' +
+            '<circle cx="19" cy="25" r="2" fill="' + INK + '"/>' +
+            '<circle cx="29" cy="25" r="2" fill="' + INK + '"/>' +
+            '<path d="M20 29.5c2 2.2 6 2.2 8 0" fill="none" stroke="' + INK + '" stroke-width="2" stroke-linecap="round"/>';
+        },
+        day_do: function () {
+          return '' +
+            '<polygon points="27,4 11,26 22,26 19,44 37,20 26,20" fill="#F9C74F" stroke="' + INK + '" stroke-width="2" stroke-linejoin="round"/>' +
+            '<line x1="8" y1="12" x2="13" y2="15" stroke="#E09F1F" stroke-width="2.6" stroke-linecap="round"/>' +
+            '<line x1="36" y1="33" x2="41" y2="36" stroke="#E09F1F" stroke-width="2.6" stroke-linecap="round"/>' +
+            '<line x1="39" y1="11" x2="35" y2="14" stroke="#E09F1F" stroke-width="2.6" stroke-linecap="round"/>';
+        },
+        day_vr: function () {
+          return '' +
+            '<polygon points="26,5 39,17 22,29 12,15" fill="#4ECDC4" stroke="' + INK + '" stroke-width="2.2" stroke-linejoin="round"/>' +
+            '<polygon points="26,5 39,17 25.5,17" fill="#EF767A" stroke="' + INK + '" stroke-width="1.2"/>' +
+            '<line x1="26" y1="5" x2="22" y2="29" stroke="' + INK + '" stroke-width="1.8"/>' +
+            '<line x1="12" y1="15" x2="39" y2="17" stroke="' + INK + '" stroke-width="1.8"/>' +
+            '<path d="M22 29c-4 6 4 9-5 14" fill="none" stroke="' + INK + '" stroke-width="2.1" stroke-linecap="round"/>' +
+            '<polygon points="18,34 22,35.5 21,38 17,36.5" fill="#F4C242"/>' +
+            '<polygon points="17,39 20,40.5 19,43 16,41.5" fill="#EF767A"/>';
+        },
+        day_za: function () {
+          return '' +
+            '<line x1="24" y1="5" x2="24" y2="13" stroke="' + INK + '" stroke-width="2.2"/>' +
+            '<polygon points="24,5 34,8 24,11" fill="#E86F6F" stroke="' + INK + '" stroke-width="1.2"/>' +
+            '<rect x="16" y="13" width="16" height="12" fill="#ECC98A" stroke="' + INK + '" stroke-width="2"/>' +
+            '<path d="M7 22h5v4h4v-4h16v4h4v-4h5v19H7V22z" fill="#E8C07D" stroke="' + INK + '" stroke-width="2.2" stroke-linejoin="round"/>' +
+            '<path d="M20 41v-7c0-2.8 1.8-4.5 4-4.5s4 1.7 4 4.5v7z" fill="#8D5B3E" stroke="' + INK + '" stroke-width="1.6"/>' +
+            '<rect x="11" y="29" width="4" height="5" fill="#8D5B3E"/>' +
+            '<rect x="33" y="29" width="4" height="5" fill="#8D5B3E"/>' +
+            '<line x1="4" y1="41" x2="44" y2="41" stroke="#D1A35B" stroke-width="3" stroke-linecap="round"/>';
+        },
+        day_zo: function () {
+          return '' +
+            '<circle cx="24" cy="24" r="10.5" fill="#F9C74F" stroke="' + INK + '" stroke-width="2.4"/>' +
+            '<circle cx="20.2" cy="22.5" r="1.7" fill="' + INK + '"/>' +
+            '<circle cx="27.8" cy="22.5" r="1.7" fill="' + INK + '"/>' +
+            '<path d="M19.5 27c2.4 2.4 6.6 2.4 9 0" fill="none" stroke="' + INK + '" stroke-width="2" stroke-linecap="round"/>' +
+            '<path d="M24 4v5.5M24 38.5V44M4 24h5.5M38.5 24H44M9.5 9.5l4 4M34.5 34.5l4 4M38.5 9.5l-4 4M13.5 34.5l-4 4" stroke="#E09F1F" stroke-width="3" stroke-linecap="round"/>';
+        },
+
+        /* --- 16 NEDERLANDSE FEESTDAGEN --- */
+        holiday_newyear: function () {
+          return '' +
+            '<line x1="24" y1="6" x2="24" y2="15" stroke="#E86F6F" stroke-width="3" stroke-linecap="round"/>' +
+            '<line x1="24" y1="33" x2="24" y2="42" stroke="#6BAED6" stroke-width="3" stroke-linecap="round"/>' +
+            '<line x1="6" y1="24" x2="15" y2="24" stroke="#F4C242" stroke-width="3" stroke-linecap="round"/>' +
+            '<line x1="33" y1="24" x2="42" y2="24" stroke="#72B87D" stroke-width="3" stroke-linecap="round"/>' +
+            '<line x1="11" y1="11" x2="17.5" y2="17.5" stroke="#9E8EC4" stroke-width="2.8" stroke-linecap="round"/>' +
+            '<line x1="30.5" y1="30.5" x2="37" y2="37" stroke="#E86F6F" stroke-width="2.8" stroke-linecap="round"/>' +
+            '<line x1="37" y1="11" x2="30.5" y2="17.5" stroke="#F4C242" stroke-width="2.8" stroke-linecap="round"/>' +
+            '<line x1="17.5" y1="30.5" x2="11" y2="37" stroke="#6BAED6" stroke-width="2.8" stroke-linecap="round"/>' +
+            '<circle cx="24" cy="24" r="4.2" fill="#F9C74F" stroke="' + INK + '" stroke-width="1.5"/>';
+        },
+        holiday_carnaval: function () {
+          return '' +
+            '<path d="M24 19c1-7 4-11 10-12-1 5-3 9-8 12" fill="#F4C242" stroke="' + INK + '" stroke-width="1.4"/>' +
+            '<path d="M18 19c-2-5-5-8-9-8 2 4 4 7 7 9" fill="#6BAED6" stroke="' + INK + '" stroke-width="1.4"/>' +
+            '<path d="M5 24c3-5 11-7 19-3 8-4 16-2 19 3-1 11-9 15-15 11l-4-3-4 3c-6 4-14 0-15-11z" fill="#9E5BB8" stroke="' + INK + '" stroke-width="2" stroke-linejoin="round"/>' +
+            '<ellipse cx="15" cy="27" rx="4.5" ry="2.8" fill="#FFFFFF"/>' +
+            '<ellipse cx="33" cy="27" rx="4.5" ry="2.8" fill="#FFFFFF"/>' +
+            '<circle cx="11" cy="39" r="2.2" fill="#E86F6F"/><circle cx="24" cy="41" r="2.4" fill="#F4C242"/><circle cx="37" cy="39" r="2.2" fill="#72B87D"/>';
+        },
+        holiday_goodfriday: function () {
+          return '' +
+            '<line x1="24" y1="6" x2="24" y2="38" stroke="#8D5B3E" stroke-width="5" stroke-linecap="round"/>' +
+            '<line x1="13" y1="16" x2="35" y2="16" stroke="#8D5B3E" stroke-width="5" stroke-linecap="round"/>' +
+            '<path d="M8 42c6-6 26-6 32 0z" fill="#72B87D" stroke="' + INK + '" stroke-width="2" stroke-linejoin="round"/>';
+        },
+        holiday_easter: function () {
+          return '' +
+            '<ellipse cx="19" cy="11" rx="2.6" ry="6.2" fill="#F7F4EE" stroke="' + INK + '" stroke-width="2"/>' +
+            '<ellipse cx="29" cy="11" rx="2.6" ry="6.2" fill="#F7F4EE" stroke="' + INK + '" stroke-width="2"/>' +
+            '<ellipse cx="17" cy="29" rx="9" ry="12" fill="#F9C74F" stroke="' + INK + '" stroke-width="2.2"/>' +
+            '<polyline points="9,28 13,25 17,28 21,25 25,28" fill="none" stroke="#FFFFFF" stroke-width="2.2"/>' +
+            '<circle cx="13" cy="34" r="1.8" fill="#E86F6F"/><circle cx="20" cy="34" r="1.8" fill="#6BAED6"/>' +
+            '<ellipse cx="32" cy="30" rx="8.5" ry="11.2" fill="#72C49A" stroke="' + INK + '" stroke-width="2.2"/>' +
+            '<line x1="24.5" y1="26" x2="39.5" y2="26" stroke="#FFFFFF" stroke-width="2.2"/>' +
+            '<line x1="24.5" y1="32" x2="39.5" y2="32" stroke="#FFFFFF" stroke-width="2.2"/>';
+        },
+        holiday_kingsday: function () {
+          return '' +
+            '<polygon points="7,34 6,16 16,25 24,11 32,25 42,16 41,34" fill="#F27A24" stroke="' + INK + '" stroke-width="2.2" stroke-linejoin="round"/>' +
+            '<circle cx="6" cy="14" r="2.8" fill="#F9C74F" stroke="' + INK + '" stroke-width="1.3"/>' +
+            '<circle cx="24" cy="9" r="3.2" fill="#F9C74F" stroke="' + INK + '" stroke-width="1.3"/>' +
+            '<circle cx="42" cy="14" r="2.8" fill="#F9C74F" stroke="' + INK + '" stroke-width="1.3"/>' +
+            '<rect x="7" y="34" width="34" height="6" rx="2" fill="#F9C74F" stroke="' + INK + '" stroke-width="2.2"/>' +
+            '<circle cx="15" cy="37" r="1.6" fill="#E86F6F"/><circle cx="24" cy="37" r="1.9" fill="#6BAED6"/><circle cx="33" cy="37" r="1.6" fill="#E86F6F"/>';
+        },
+        holiday_remembrance: function () {
+          return '' +
+            '<path d="M24 6c-3 5-5 8-5 11a5 5 0 0 0 10 0c0-3-2-6-5-11z" fill="#F29C38" stroke="' + INK + '" stroke-width="1.4"/>' +
+            '<rect x="19" y="23" width="10" height="15" rx="1.5" fill="#FFFDF7" stroke="' + INK + '" stroke-width="2.2"/>' +
+            '<line x1="12" y1="38" x2="36" y2="38" stroke="#6E675F" stroke-width="3" stroke-linecap="round"/>' +
+            '<path d="M12 31c-4-4-4-12 0-16M36 31c4-4 4-12 0-16" fill="none" stroke="#5EA65E" stroke-width="2.8" stroke-linecap="round"/>';
+        },
+        holiday_liberation: function () {
+          return '' +
+            '<path d="M9 28c6-1 10-5 12-12 2-6 7-8 12-6l5-2-3 5c1 4-2 8-7 9-1 7-6 12-15 13 3-2 5-4 6-6-4 1-7 1-10-1z" fill="#E3F2FD" stroke="#2E7BB4" stroke-width="2.2" stroke-linejoin="round"/>' +
+            '<path d="M15 19c1-7 6-11 11-11-1 5-3 9-8 12" fill="#8EC5EC" stroke="#2E7BB4" stroke-width="1.5"/>' +
+            '<circle cx="31" cy="13.5" r="1.4" fill="' + INK + '"/>' +
+            '<line x1="6" y1="39" x2="42" y2="39" stroke="#F27A24" stroke-width="2.8" stroke-dasharray="5,4"/>';
+        },
+        holiday_ascension: function () {
+          return '' +
+            '<path d="M24 22V6M17 13l7-7 7 7" fill="none" stroke="#6BAED6" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>' +
+            '<path d="M10 38c-3.5 0-6-2.5-6-5.8 0-3 2.2-5.4 5-5.8 1-4.2 4.6-7.2 9-7.2 3.8 0 7 2.2 8.4 5.4 0.8-0.3 1.7-0.4 2.6-0.4 4.2 0 7.6 3.2 7.6 7.2S33.2 38 29 38H10z" fill="#E3F2FD" stroke="#3B82C4" stroke-width="2.4" stroke-linejoin="round"/>';
+        },
+        holiday_pentecost: function () {
+          return '' +
+            '<path d="M24 7c-5 7-8 12-8 18a8 8 0 0 0 16 0c0-6-3-11-8-18z" fill="#E86F51" stroke="' + INK + '" stroke-width="1.8"/>' +
+            '<path d="M24 19c-2.5 3.5-3.5 6-3.5 8.5a3.5 3.5 0 0 0 7 0c0-2.5-1-5-3.5-8.5z" fill="#F9C74F"/>' +
+            '<line x1="9" y1="22" x2="13" y2="23" stroke="#F4A261" stroke-width="2.6" stroke-linecap="round"/>' +
+            '<line x1="35" y1="23" x2="39" y2="22" stroke="#F4A261" stroke-width="2.6" stroke-linecap="round"/>' +
+            '<path d="M10 39c6-2 22-2 28 0" fill="none" stroke="#8D5B3E" stroke-width="2.6" stroke-linecap="round"/>';
+        },
+        holiday_mothersday: function () {
+          return '' +
+            '<line x1="24" y1="21" x2="24" y2="42" stroke="#4D9457" stroke-width="3"/>' +
+            '<path d="M24 35c-5-2-9-1-10 3 4 2 8 1 10-3zM24 32c5-2 9-1 10 3-4 2-8 1-10-3z" fill="#68B372"/>' +
+            '<circle cx="24" cy="10" r="5" fill="#F29CB8"/><circle cx="15" cy="16" r="5" fill="#F29CB8"/><circle cx="33" cy="16" r="5" fill="#F29CB8"/><circle cx="18" cy="24" r="4.8" fill="#F29CB8"/><circle cx="30" cy="24" r="4.8" fill="#F29CB8"/>' +
+            '<circle cx="24" cy="18" r="5.5" fill="#F9C74F" stroke="' + INK + '" stroke-width="1.6"/>';
+        },
+        holiday_fathersday: function () {
+          return '' +
+            '<polygon points="19,6 29,6 27,13 21,13" fill="#2E5F8A" stroke="' + INK + '" stroke-width="1.5"/>' +
+            '<polygon points="21,13 27,13 31,34 24,42 17,34" fill="#4A7C9B" stroke="' + INK + '" stroke-width="2.2" stroke-linejoin="round"/>' +
+            '<path d="M24 25.5l-2.8-2.6c-1.7-1.6-4.2.7-2.4 2.7L24 31l5.2-5.4c1.8-2-.7-4.3-2.4-2.7L24 25.5z" fill="#E86F7A"/>';
+        },
+        holiday_animalsday: function () {
+          return '' +
+            '<ellipse cx="11" cy="20" rx="4" ry="5.5" fill="#8D5B3E"/><ellipse cx="19" cy="12" rx="4" ry="5.5" fill="#8D5B3E"/><ellipse cx="29" cy="12" rx="4" ry="5.5" fill="#8D5B3E"/><ellipse cx="37" cy="20" rx="4" ry="5.5" fill="#8D5B3E"/>' +
+            '<path d="M24 41c-8 0-12-5-11-11 1-5 5-8 11-8s10 3 11 8c1 6-3 11-11 11z" fill="#8D5B3E"/>' +
+            '<path d="M24 31l-2.2-2.2c-1.3-1.2-3.2.5-1.8 2L24 35l4-4.2c1.4-1.5-.5-3.2-1.8-2L24 31z" fill="#F29CB8"/>';
+        },
+        holiday_sintmaarten: function () {
+          return '' +
+            '<line x1="6" y1="6" x2="24" y2="12" stroke="#8D5B3E" stroke-width="2.8" stroke-linecap="round"/>' +
+            '<line x1="24" y1="12" x2="24" y2="18" stroke="' + INK + '" stroke-width="2"/>' +
+            '<rect x="19" y="17" width="10" height="3" fill="#4A3222"/>' +
+            '<circle cx="24" cy="29" r="10.5" fill="#F9B949" stroke="' + INK + '" stroke-width="2.2"/>' +
+            '<path d="M24 23c-2.5 3.5-3.2 5.2-3.2 7a3.2 3.2 0 0 0 6.4 0c0-1.8-0.7-3.5-3.2-7z" fill="#E86F51"/>' +
+            '<rect x="19" y="38.5" width="10" height="3" fill="#4A3222"/>';
+        },
+        holiday_sinterklaas: function () {
+          return '' +
+            '<path d="M9 36L11 19l11-11 11 11 2 17z" fill="#C83232" stroke="' + INK + '" stroke-width="2" stroke-linejoin="round"/>' +
+            '<line x1="22" y1="13" x2="22" y2="31" stroke="#F4C242" stroke-width="3.4"/>' +
+            '<line x1="14" y1="22" x2="30" y2="22" stroke="#F4C242" stroke-width="3.4"/>' +
+            '<path d="M39 42V14c0-4 5-4 5 0 0 2-1.5 3-3 3" fill="none" stroke="#D49B1A" stroke-width="3.2" stroke-linecap="round"/>' +
+            '<line x1="7" y1="36" x2="36" y2="36" stroke="#F4C242" stroke-width="3.2"/>';
+        },
+        holiday_christmas: function () {
+          return '' +
+            '<polygon points="24,4 25.6,8 29.8,8.3 26.5,10.8 27.6,14.8 24,12.5 20.4,14.8 21.5,10.8 18.2,8.3 22.4,8" fill="#F4C242" stroke="' + INK + '" stroke-width="1"/>' +
+            '<polygon points="24,12 13,24 19,24 10,34 38,34 29,24 35,24" fill="#2F7D4C" stroke="' + INK + '" stroke-width="1.8" stroke-linejoin="round"/>' +
+            '<circle cx="20" cy="21" r="2" fill="#E86F6F"/><circle cx="27" cy="25" r="2.2" fill="#F4C242"/><circle cx="17" cy="30" r="2.2" fill="#6BAED6"/><circle cx="30" cy="30" r="2" fill="#E86F6F"/>' +
+            '<rect x="20.5" y="34" width="7" height="8" fill="#8D5B3E" stroke="' + INK + '" stroke-width="1.4"/>';
+        },
+        holiday_newyearseve: function () {
+          return '' +
+            '<circle cx="22" cy="27" r="13" fill="#FFFDF7" stroke="' + INK + '" stroke-width="2.5"/>' +
+            '<line x1="22" y1="27" x2="22" y2="18" stroke="#D95D5D" stroke-width="3" stroke-linecap="round"/>' +
+            '<line x1="22" y1="27" x2="18" y2="20" stroke="' + INK + '" stroke-width="2.4" stroke-linecap="round"/>' +
+            '<circle cx="22" cy="27" r="2" fill="' + INK + '"/>' +
+            '<line x1="36" y1="6" x2="36" y2="14" stroke="#F4C242" stroke-width="2.6" stroke-linecap="round"/>' +
+            '<line x1="32" y1="10" x2="40" y2="10" stroke="#F4C242" stroke-width="2.6" stroke-linecap="round"/>' +
+            '<circle cx="40" cy="19" r="2.3" fill="#E86F6F"/>';
+        },
+
+        /* --- EXTRA GENERATOR-ICONEN --- */
+        car: function () { return '<path d="M9 24l4-9h22l4 9" fill="#E3F2FD" stroke="' + INK + '" stroke-width="2.2" stroke-linejoin="round"/><rect x="5" y="23" width="38" height="12" rx="3" fill="#E86F6F" stroke="' + INK + '" stroke-width="2"/><circle cx="14" cy="36" r="5" fill="#4A4A4A" stroke="' + INK + '" stroke-width="2"/><circle cx="14" cy="36" r="2" fill="#E0E0E0"/><circle cx="34" cy="36" r="5" fill="#4A4A4A" stroke="' + INK + '" stroke-width="2"/><circle cx="34" cy="36" r="2" fill="#E0E0E0"/>'; },
+        bike: function () { return '<circle cx="12" cy="33" r="8" fill="none" stroke="' + INK + '" stroke-width="2.6"/><circle cx="36" cy="33" r="8" fill="none" stroke="' + INK + '" stroke-width="2.6"/><polyline points="12,33 21,21 31,21 36,33 22,33 21,21" fill="none" stroke="#3B82C4" stroke-width="2.8" stroke-linejoin="round"/><line x1="31" y1="21" x2="33" y2="15" stroke="' + INK + '" stroke-width="2.4"/><line x1="29" y1="15" x2="36" y2="15" stroke="' + INK + '" stroke-width="2.4" stroke-linecap="round"/><line x1="17" y1="21" x2="23" y2="21" stroke="' + INK + '" stroke-width="2.6" stroke-linecap="round"/>'; },
+        train: function () { return '<rect x="11" y="7" width="26" height="27" rx="5" fill="#F9C74F" stroke="' + INK + '" stroke-width="2.4"/><rect x="15" y="12" width="18" height="10" rx="1.5" fill="#8CC5E3" stroke="' + INK + '" stroke-width="1.6"/><circle cx="18" cy="28" r="2.2" fill="#E86F6F"/><circle cx="30" cy="28" r="2.2" fill="#E86F6F"/><line x1="16" y1="34" x2="11" y2="42" stroke="' + INK + '" stroke-width="3" stroke-linecap="round"/><line x1="32" y1="34" x2="37" y2="42" stroke="' + INK + '" stroke-width="3" stroke-linecap="round"/>'; },
+        plane: function () { return '<path d="M5 27l14-4 8-15h5l-4 15 11-2 4 4-4 4-11-2 4 15h-5l-8-15-14-4z" fill="#6BAED6" stroke="' + INK + '" stroke-width="1.8" stroke-linejoin="round"/>'; },
+        book: function () { return '<path d="M6 12c6-3 12-2 18 2 6-4 12-5 18-2v25c-6-3-12-2-18 2-6-4-12-5-18-2z" fill="#FFFDF7" stroke="#5BA4A4" stroke-width="2.6" stroke-linejoin="round"/><line x1="24" y1="14" x2="24" y2="39" stroke="' + INK + '" stroke-width="2"/><line x1="11" y1="20" x2="19" y2="21" stroke="#B8C4CC" stroke-width="2"/><line x1="29" y1="21" x2="37" y2="20" stroke="#B8C4CC" stroke-width="2"/>'; },
+        music: function () { return '<circle cx="14" cy="34" r="5.5" fill="#9E8EC4" stroke="' + INK + '" stroke-width="1.8"/><circle cx="34" cy="30" r="5.5" fill="#9E8EC4" stroke="' + INK + '" stroke-width="1.8"/><polyline points="19,34 19,12 39,8 39,30" fill="none" stroke="' + INK + '" stroke-width="3" stroke-linejoin="round"/><line x1="19" y1="18" x2="39" y2="14" stroke="#E88B8B" stroke-width="2.6"/>'; },
+        paint: function () { return '<path d="M24 7C13 7 6 15 6 24c0 9 7 15 16 15 4 0 6-2 6-5 0-2-2-3-2-5s2-3 5-3h4c5 0 7-4 7-8 0-6-8-11-18-11z" fill="#F4DFBA" stroke="' + INK + '" stroke-width="2.2"/><circle cx="15" cy="21" r="2.8" fill="#E86F6F"/><circle cx="23" cy="15" r="2.8" fill="#6BAED6"/><circle cx="33" cy="18" r="2.8" fill="#72B87D"/><circle cx="16" cy="30" r="2.8" fill="#F4C242"/>'; },
+        party: function () { return '<polygon points="8,40 16,14 34,32" fill="#F4C242" stroke="' + INK + '" stroke-width="2" stroke-linejoin="round"/><line x1="28" y1="11" x2="32" y2="18" stroke="#E86F6F" stroke-width="2.5" stroke-linecap="round"/><line x1="36" y1="8" x2="34" y2="15" stroke="#6BAED6" stroke-width="2.5" stroke-linecap="round"/><circle cx="40" cy="20" r="2.6" fill="#72B87D"/><circle cx="27" cy="8" r="2.3" fill="#9E8EC4"/><line x1="33" y1="24" x2="41" y2="27" stroke="#F29CB8" stroke-width="2.5" stroke-linecap="round"/>'; },
+        gift: function () { return '<rect x="9" y="21" width="30" height="20" rx="2" fill="#F29CB8" stroke="' + INK + '" stroke-width="2.2"/><rect x="6" y="15" width="36" height="7" rx="1.5" fill="#E86F8A" stroke="' + INK + '" stroke-width="2"/><line x1="24" y1="15" x2="24" y2="41" stroke="#F9C74F" stroke-width="3.6"/><path d="M24 15c-6 0-9-7-3-7 3 0 3 7 3 7zm0 0c6 0 9-7 3-7-3 0-3 7-3 7z" fill="none" stroke="#F9C74F" stroke-width="2.8"/>'; },
+        food: function () { return '<circle cx="24" cy="25" r="13" fill="#FFFFFF" stroke="' + INK + '" stroke-width="2.4"/><circle cx="24" cy="25" r="8" fill="#FDE6C4" stroke="#E5B97E" stroke-width="1.6"/><line x1="7" y1="11" x2="7" y2="39" stroke="#8C97A3" stroke-width="2.6" stroke-linecap="round"/><path d="M4 11v8h6v-8" fill="none" stroke="#8C97A3" stroke-width="2"/><line x1="41" y1="11" x2="41" y2="39" stroke="#8C97A3" stroke-width="2.6" stroke-linecap="round"/><ellipse cx="41" cy="16" rx="3" ry="6" fill="#8C97A3"/>'; },
+        icecream: function () { return '<polygon points="16,24 32,24 24,43" fill="#E8B979" stroke="' + INK + '" stroke-width="2.2" stroke-linejoin="round"/><line x1="19" y1="30" x2="29" y2="30" stroke="#C99654" stroke-width="1.8"/><circle cx="19" cy="19" r="6" fill="#F29CB8" stroke="' + INK + '" stroke-width="1.8"/><circle cx="29" cy="19" r="6" fill="#92D1B3" stroke="' + INK + '" stroke-width="1.8"/><circle cx="24" cy="12" r="6.5" fill="#FFF7DE" stroke="' + INK + '" stroke-width="1.8"/>'; },
+        shop: function () { return '<path d="M10 18h28l3 23H7z" fill="#72C49A" stroke="' + INK + '" stroke-width="2.2" stroke-linejoin="round"/><path d="M16 18v-4a8 8 0 0 1 16 0v4" fill="none" stroke="#8D5B3E" stroke-width="2.8" stroke-linecap="round"/><circle cx="17" cy="25" r="1.8" fill="' + INK + '"/><circle cx="31" cy="25" r="1.8" fill="' + INK + '"/>'; },
+        doctor: function () { return '<rect x="6" y="15" width="36" height="25" rx="4" fill="#FFFFFF" stroke="' + INK + '" stroke-width="2.4"/><path d="M17 15v-4a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v4" fill="none" stroke="' + INK + '" stroke-width="2.6"/><line x1="24" y1="21" x2="24" y2="34" stroke="#D95D5D" stroke-width="4.4"/><line x1="17.5" y1="27.5" x2="30.5" y2="27.5" stroke="#D95D5D" stroke-width="4.4"/>'; },
+        home: function () { return '<polygon points="5,23 24,7 43,23" fill="#D96B52" stroke="' + INK + '" stroke-width="2" stroke-linejoin="round"/><rect x="11" y="23" width="26" height="18" fill="#F8E7C9" stroke="' + INK + '" stroke-width="2.2"/><rect x="20" y="30" width="8" height="11" fill="#8D5B3E" stroke="' + INK + '" stroke-width="1.6"/>'; },
+        beach: function () { return '<path d="M8 24c4-11 28-11 32 0z" fill="#E86F6F" stroke="' + INK + '" stroke-width="2"/><line x1="24" y1="24" x2="24" y2="38" stroke="#8D5B3E" stroke-width="3"/><path d="M5 39c6-5 32-5 38 0" fill="none" stroke="#E8C07D" stroke-width="3.6" stroke-linecap="round"/>'; },
+        rain: function () { return '<path d="M6 25c2-11 34-11 36 0z" fill="#6BAED6" stroke="' + INK + '" stroke-width="2"/><path d="M24 25v13a3.5 3.5 0 0 1-7 0" fill="none" stroke="' + INK + '" stroke-width="2.6" stroke-linecap="round"/><line x1="13" y1="8" x2="11" y2="12" stroke="#3B82C4" stroke-width="2.4" stroke-linecap="round"/><line x1="35" y1="8" x2="33" y2="12" stroke="#3B82C4" stroke-width="2.4" stroke-linecap="round"/>'; },
+        dog: function () { return '<ellipse cx="10" cy="24" rx="4.5" ry="9" fill="#A67449" stroke="' + INK + '" stroke-width="2"/><ellipse cx="38" cy="24" rx="4.5" ry="9" fill="#A67449" stroke="' + INK + '" stroke-width="2"/><circle cx="24" cy="24" r="12" fill="#D9B082" stroke="' + INK + '" stroke-width="2.2"/><circle cx="19" cy="21" r="2" fill="' + INK + '"/><circle cx="29" cy="21" r="2" fill="' + INK + '"/><ellipse cx="24" cy="26.5" rx="3.4" ry="2.2" fill="' + INK + '"/><path d="M21 30c1.5 2 4.5 2 6 0" fill="none" stroke="' + INK + '" stroke-width="2" stroke-linecap="round"/>'; },
+        cat: function () { return '<polygon points="11,20 12,8 21,16" fill="#E8A960" stroke="' + INK + '" stroke-width="1.8"/><polygon points="37,20 36,8 27,16" fill="#E8A960" stroke="' + INK + '" stroke-width="1.8"/><circle cx="24" cy="25" r="12.5" fill="#F2C88B" stroke="' + INK + '" stroke-width="2.2"/><circle cx="19" cy="23" r="2" fill="' + INK + '"/><circle cx="29" cy="23" r="2" fill="' + INK + '"/><polygon points="22,27 26,27 24,29.5" fill="#E88B8B"/><line x1="6" y1="26" x2="14" y2="27" stroke="' + INK + '" stroke-width="1.7"/><line x1="6" y1="31" x2="14" y2="29.5" stroke="' + INK + '" stroke-width="1.7"/><line x1="34" y1="27" x2="42" y2="26" stroke="' + INK + '" stroke-width="1.7"/><line x1="34" y1="29.5" x2="42" y2="31" stroke="' + INK + '" stroke-width="1.7"/>'; },
+        tree: function () { return '<circle cx="24" cy="15" r="9" fill="#5EA65E"/><circle cx="15" cy="22" r="7.5" fill="#72B87D"/><circle cx="33" cy="22" r="7.5" fill="#4D9457"/><rect x="20.5" y="28" width="7" height="14" fill="#8D5B3E" stroke="' + INK + '" stroke-width="1.4"/><line x1="10" y1="42" x2="38" y2="42" stroke="#6BB56B" stroke-width="3" stroke-linecap="round"/>'; },
+        tv: function () { return '<line x1="16" y1="7" x2="24" y2="14" stroke="' + INK + '" stroke-width="2.3" stroke-linecap="round"/><line x1="32" y1="7" x2="24" y2="14" stroke="' + INK + '" stroke-width="2.3" stroke-linecap="round"/><rect x="6" y="14" width="36" height="24" rx="4" fill="#3B4252" stroke="' + INK + '" stroke-width="2.2"/><polygon points="20,21 31,26 20,31" fill="#F9C74F"/><line x1="16" y1="42" x2="32" y2="42" stroke="' + INK + '" stroke-width="3" stroke-linecap="round"/>'; },
+        heart: function () { return '<path d="M24 41L10 27c-6-6-4-16 5-17 4-1 7 2 9 5 2-3 5-6 9-5 9 1 11 11 5 17z" fill="#E86F7A" stroke="' + INK + '" stroke-width="1.8"/>'; },
+        star: function () { return '<polygon points="24,5 29.5,17 43,18.5 33,27.5 35.8,41 24,34 12.2,41 15,27.5 5,18.5 18.5,17" fill="#F4C242" stroke="' + INK + '" stroke-width="1.8" stroke-linejoin="round"/>'; },
+        snow: function () { return '<line x1="24" y1="6" x2="24" y2="42" stroke="#6BAED6" stroke-width="3.2" stroke-linecap="round"/><line x1="6" y1="24" x2="42" y2="24" stroke="#6BAED6" stroke-width="3.2" stroke-linecap="round"/><line x1="11" y1="11" x2="37" y2="37" stroke="#8CC5E3" stroke-width="2.8" stroke-linecap="round"/><line x1="37" y1="11" x2="11" y2="37" stroke="#8CC5E3" stroke-width="2.8" stroke-linecap="round"/><circle cx="24" cy="24" r="4.2" fill="#E3F2FD" stroke="#3B82C4" stroke-width="2"/>'; },
+        scissors: function () { return '<circle cx="13" cy="35" r="5.5" fill="none" stroke="#E86F6F" stroke-width="3"/><circle cx="35" cy="35" r="5.5" fill="none" stroke="#E86F6F" stroke-width="3"/><line x1="16" y1="31" x2="34" y2="8" stroke="#8C97A3" stroke-width="3" stroke-linecap="round"/><line x1="32" y1="31" x2="14" y2="8" stroke="#8C97A3" stroke-width="3" stroke-linecap="round"/>'; },
+        bath: function () { return '<path d="M5 24h38v5c0 7-6 11-19 11S5 36 5 29z" fill="#E3F2FD" stroke="' + INK + '" stroke-width="2.4"/><line x1="12" y1="40" x2="10" y2="43" stroke="' + INK + '" stroke-width="2.6" stroke-linecap="round"/><line x1="36" y1="40" x2="38" y2="43" stroke="' + INK + '" stroke-width="2.6" stroke-linecap="round"/><circle cx="15" cy="17" r="3.5" fill="#B3E5FC" stroke="#3B82C4" stroke-width="1.5"/><circle cx="24" cy="13" r="4.5" fill="#B3E5FC" stroke="#3B82C4" stroke-width="1.5"/><circle cx="33" cy="18" r="3" fill="#B3E5FC" stroke="#3B82C4" stroke-width="1.5"/>'; },
+        game: function () { return '<rect x="6" y="16" width="36" height="22" rx="10" fill="#9E8EC4" stroke="' + INK + '" stroke-width="2.2"/><line x1="15" y1="22" x2="15" y2="32" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/><line x1="10" y1="27" x2="20" y2="27" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/><circle cx="31" cy="25" r="2.2" fill="#F9C74F"/><circle cx="36" cy="29" r="2.2" fill="#F29CB8"/>'; },
+        letter_badge: function (label, customHex) {
+          var ch = (label && label.length > 0) ? escapeHtml(label.charAt(0).toUpperCase()) : '?';
+          var idx = ch.charCodeAt(0) % LETTER_BADGE_COLORS.length;
+          var bg = customHex || LETTER_BADGE_COLORS[idx];
+          return '<circle cx="24" cy="24" r="18" fill="' + bg + '" stroke="' + INK + '" stroke-width="2.4"/><text x="24" y="31.5" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="22" font-weight="800" fill="#FFFFFF">' + ch + '</text>';
+        },
+
+        /* --- UI-ICOONTJES --- */
+        ui_sunrise: function () { return '<path d="M10 32a14 14 0 0 1 28 0" fill="#F9C74F" stroke="#C9821E" stroke-width="2.6"/><line x1="4" y1="32" x2="44" y2="32" stroke="#C9821E" stroke-width="3" stroke-linecap="round"/><path d="M24 8v6M10 14l4 4M38 14l-4 4" stroke="#E09F1F" stroke-width="2.8" stroke-linecap="round"/>'; },
+        ui_sun:     function () { return '<circle cx="24" cy="24" r="9.5" fill="#4BA3D9"/><path d="M24 4v6M24 38v6M4 24h6M38 24h6M10 10l4 4M34 34l4 4M38 10l-4 4M14 34l-4 4" stroke="#4BA3D9" stroke-width="3" stroke-linecap="round"/>'; },
+        ui_moon:    function () { return '<path d="M30 8a16 16 0 1 0 10 28A14 14 0 0 1 30 8z" fill="#6F57B8"/>'; },
+        ui_lock:    function () { return '<rect x="11" y="21" width="26" height="20" rx="4" fill="currentColor"/><path d="M16 21v-6a8 8 0 0 1 16 0v6" fill="none" stroke="currentColor" stroke-width="3.6"/><circle cx="24" cy="31" r="2.8" fill="#FFFFFF"/>'; },
+        ui_unlock:  function () { return '<rect x="11" y="21" width="26" height="20" rx="4" fill="currentColor"/><path d="M16 21v-6a8 8 0 0 1 15-4" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/><circle cx="24" cy="31" r="2.8" fill="#FFFFFF"/>'; },
+        ui_gear:    function () { return '<circle cx="24" cy="24" r="9.5" fill="none" stroke="currentColor" stroke-width="4.5"/><path d="M24 5v5M24 38v5M5 24h5M38 24h5M10 10l4 4M34 34l4 4M38 10l-4 4M14 34l-4 4" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"/>'; },
+        ui_people:  function () { return '<circle cx="17" cy="17" r="6" fill="currentColor"/><circle cx="32" cy="19" r="5" fill="currentColor"/><path d="M6 39c1-8 5-12 11-12s10 4 11 12z" fill="currentColor"/><path d="M26 39c1-6 4-9 8-9s7 3 8 9z" fill="currentColor"/>'; },
+        ui_speaker: function () { return '<polygon points="8,18 17,18 27,9 27,39 17,30 8,30" fill="currentColor"/><path d="M33 17a10 10 0 0 1 0 14M38 11a18 18 0 0 1 0 26" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>'; },
+        ui_mute:    function () { return '<polygon points="8,18 17,18 27,9 27,39 17,30 8,30" fill="currentColor"/><line x1="33" y1="18" x2="43" y2="30" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/><line x1="43" y1="18" x2="33" y2="30" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/>'; },
+        ui_share:   function () { return '<path d="M12 24v15a3 3 0 0 0 3 3h18a3 3 0 0 0 3-3V24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/><path d="M24 30V7M16 15l8-8 8 8" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>'; },
+        ui_plus:    function () { return '<line x1="24" y1="9" x2="24" y2="39" stroke="currentColor" stroke-width="4.6" stroke-linecap="round"/><line x1="9" y1="24" x2="39" y2="24" stroke="currentColor" stroke-width="4.6" stroke-linecap="round"/>'; }
+      };
+
+      var GENERATOR_ART_KEYS = [
+        'boy_light', 'boy_dark', 'girl_light', 'girl_dark',
+        'man_light', 'man_dark', 'woman_light', 'woman_dark',
+        'boy_girl_light', 'boy_girl_dark', 'boy_boy_light', 'boy_boy_dark',
+        'girl_girl_light', 'girl_girl_dark',
+        'grandparents', 'grandma', 'grandpa', 'friend_boy', 'friend_girl', 'baby',
+        'school', 'opvang', 'rabbits_feed', 'circus', 'monkey',
+        'swim', 'outdoor', 'sports', 'dance', 'sleep', 'free', 'weekend',
+        'day_ma', 'day_di', 'day_wo', 'day_do', 'day_vr', 'day_za', 'day_zo',
+        'holiday_newyear', 'holiday_carnaval', 'holiday_goodfriday', 'holiday_easter',
+        'holiday_kingsday', 'holiday_remembrance', 'holiday_liberation', 'holiday_ascension',
+        'holiday_pentecost', 'holiday_mothersday', 'holiday_fathersday', 'holiday_animalsday',
+        'holiday_sintmaarten', 'holiday_sinterklaas', 'holiday_christmas', 'holiday_newyearseve',
+        'car', 'bike', 'train', 'plane', 'book', 'music', 'paint', 'party', 'gift',
+        'food', 'icecream', 'shop', 'doctor', 'home', 'beach', 'rain', 'dog', 'cat',
+        'tree', 'tv', 'heart', 'star', 'snow', 'scissors', 'bath', 'game', 'letter_badge'
+      ];
+
+      // Offline Nederlandse trefwoordenbank (woord -> automatisch passend pictogram)
+      var ART_KEYWORDS = [
+        { art: 'grandparents',        words: ['opa en oma', 'opa & oma', 'grootouders'] },
+        { art: 'grandma',             words: ['oma', 'beppe', 'moemoe', 'nanna'] },
+        { art: 'grandpa',             words: ['opa', 'pake'] },
+        { art: 'boy_girl_light',      words: ['jongen en meisje licht', 'broer en zus licht'] },
+        { art: 'boy_girl_dark',       words: ['jongen en meisje', 'broer en zus', 'jongen & meisje'] },
+        { art: 'boy_boy_light',       words: ['jongen en jongen licht', 'twee jongens licht', 'broers licht'] },
+        { art: 'boy_boy_dark',        words: ['jongen en jongen', 'twee jongens', 'broers'] },
+        { art: 'girl_girl_light',     words: ['meisje en meisje licht', 'twee meisjes licht', 'zussen licht'] },
+        { art: 'girl_girl_dark',      words: ['meisje en meisje', 'twee meisjes', 'zussen'] },
+        { art: 'man_light',           words: ['man licht', 'papa licht', 'vader licht', 'meester licht'] },
+        { art: 'man_dark',            words: ['man', 'papa', 'pappie', 'vader', 'oom', 'meester'] },
+        { art: 'woman_light',         words: ['vrouw licht', 'mama licht', 'moeder licht', 'juf licht'] },
+        { art: 'woman_dark',          words: ['vrouw', 'mama', 'mammie', 'moeder', 'tante', 'juf', 'oppas'] },
+        { art: 'boy_light',           words: ['jongen licht', 'blond jongetje', 'broertje licht'] },
+        { art: 'boy_dark',            words: ['jongen', 'broer', 'broertje', 'neef'] },
+        { art: 'girl_light',          words: ['meisje licht', 'blond meisje', 'zusje licht'] },
+        { art: 'girl_dark',           words: ['meisje', 'zus', 'zusje', 'nicht'] },
+        { art: 'friend_boy',          words: ['vriendje', 'vriend', 'speelmaatje'] },
+        { art: 'friend_girl',         words: ['vriendinnetje', 'vriendin'] },
+        { art: 'baby',                words: ['baby', 'peuter', 'dreumes', 'wieg'] },
+        { art: 'rabbits_feed',        words: ['konijn', 'konijnen', 'eten geven', 'voer geven', 'wortel', 'knijn'] },
+        { art: 'circus',              words: ['circus', 'clown', 'acrobaat', 'voorstelling', 'tent'] },
+        { art: 'school',              words: ['school', 'klas', 'leren', 'huiswerk', 'rekenen', 'taal', 'kleuters'] },
+        { art: 'opvang',              words: ['kinderdagverblijf', 'kdv', 'opvang', 'bso', 'creche', 'peuterspeelzaal', 'leeuw'] },
+        { art: 'monkey',              words: ['monkeytown', 'monkey', 'aap', 'apenkooi', 'binnenspeeltuin', 'ballorig', 'speelparadijs', 'klimmen'] },
+        { art: 'swim',                words: ['zwem', 'zwemles', 'zwembad', 'water', 'duiken', 'plons', 'badderen'] },
+        { art: 'outdoor',             words: ['buiten', 'buitenspelen', 'speeltuin', 'glijbaan', 'schommel', 'zandbak', 'spelen'] },
+        { art: 'sports',              words: ['sport', 'voetbal', 'gym', 'turnen', 'hockey', 'tennis', 'judo', 'rennen', 'wedstrijd', 'training', 'bal'] },
+        { art: 'dance',               words: ['dans', 'kleuterdans', 'ballet', 'dansen', 'kinderdisco', 'disco'] },
+        { art: 'sleep',               words: ['slaap', 'slapen', 'bed', 'logeren', 'middagslaap', 'dutje', 'pyjama', 'nacht'] },
+        { art: 'free',                words: ['vrij', 'vrije', 'niks', 'relax', 'rust', 'ballon', 'vakantie'] },
+        { art: 'weekend',             words: ['weekend', 'slinger'] },
+        { art: 'holiday_sinterklaas', words: ['sinterklaas', 'sint', 'piet', 'pakjesavond', 'pepernoot', 'schoen'] },
+        { art: 'holiday_sintmaarten', words: ['sint maarten', 'sint-maarten', 'lampion'] },
+        { art: 'holiday_christmas',   words: ['kerst', 'kerstmis', 'kerstboom', 'kerstdag'] },
+        { art: 'holiday_easter',      words: ['pasen', 'paas', 'paashaas', 'paasei'] },
+        { art: 'holiday_kingsday',    words: ['koningsdag', 'kroon', 'oranje', 'vrijmarkt'] },
+        { art: 'holiday_carnaval',    words: ['carnaval', 'optocht', 'verkleden', 'masker'] },
+        { art: 'holiday_goodfriday',  words: ['goede vrijdag'] },
+        { art: 'holiday_remembrance', words: ['dodenherdenking', '4 mei', 'herdenking', 'krans'] },
+        { art: 'holiday_liberation',  words: ['bevrijdingsdag', '5 mei', 'bevrijding', 'vrijheid'] },
+        { art: 'holiday_ascension',   words: ['hemelvaart', 'hemelvaartsdag'] },
+        { art: 'holiday_pentecost',   words: ['pinksteren', 'pinksterdag'] },
+        { art: 'holiday_mothersday',  words: ['moederdag'] },
+        { art: 'holiday_fathersday',  words: ['vaderdag'] },
+        { art: 'holiday_animalsday',  words: ['dierendag'] },
+        { art: 'holiday_newyear',     words: ['nieuwjaar', 'nieuwjaarsdag', 'vuurwerk', 'gelukkig nieuwjaar'] },
+        { art: 'holiday_newyearseve', words: ['oud en nieuw', 'oud & nieuw', 'oudjaarsdag', 'oliebol'] },
+        { art: 'day_ma',              words: ['maandag', 'maan'] },
+        { art: 'day_di',              words: ['dinsdag', 'dino', 'dinosaurus'] },
+        { art: 'day_wo',              words: ['woensdag', 'wolk'] },
+        { art: 'day_do',              words: ['donderdag', 'donder', 'bliksem'] },
+        { art: 'day_vr',              words: ['vrijdag', 'vlieger'] },
+        { art: 'day_za',              words: ['zaterdag', 'zandkasteel', 'kasteel'] },
+        { art: 'day_zo',              words: ['zondag', 'zon'] },
+        { art: 'car',                 words: ['auto', 'rijden', 'ophalen', 'wegbrengen', 'ritje', 'taxi'] },
+        { art: 'bike',                words: ['fiets', 'fietsen', 'loopfiets', 'steppen', 'wiel'] },
+        { art: 'train',               words: ['trein', 'tram', 'metro', 'station', 'bus', 'ov'] },
+        { art: 'plane',               words: ['vliegtuig', 'vliegen', 'vliegveld', 'reis', 'reizen'] },
+        { art: 'book',                words: ['boek', 'lezen', 'bieb', 'bibliotheek', 'verhaal', 'voorlezen'] },
+        { art: 'music',               words: ['muziek', 'zingen', 'gitaar', 'piano', 'blokfluit', 'concert', 'lied'] },
+        { art: 'paint',               words: ['knutsel', 'teken', 'verf', 'verven', 'klei', 'schilder', 'kleuren', 'plakken'] },
+        { art: 'party',               words: ['feest', 'verjaardag', 'jarig', 'kinderfeest', 'taart', 'trakteren', 'partij', 'confetti'] },
+        { art: 'gift',                words: ['cadeau', 'kado', 'pakje', 'verrassing'] },
+        { art: 'food',                words: ['eten', 'pannenkoek', 'pizza', 'friet', 'patat', 'restaurant', 'koken', 'bakken', 'lunch', 'diner', 'ontbijt', 'soep', 'brood'] },
+        { art: 'icecream',            words: ['ijs', 'ijsje', 'snoep', 'koek', 'toetje', 'wafel'] },
+        { art: 'shop',                words: ['winkel', 'boodschap', 'supermarkt', 'markt', 'shoppen', 'kopen', 'centrum'] },
+        { art: 'doctor',              words: ['dokter', 'arts', 'ziek', 'ziekenhuis', 'tandarts', 'prik', 'fysio', 'logopedie', 'medicijn', 'apotheek'] },
+        { art: 'home',                words: ['thuis', 'huis', 'familie', 'bezoek', 'visite', 'binnen'] },
+        { art: 'beach',               words: ['strand', 'zee', 'duin', 'zomer', 'picknick'] },
+        { art: 'rain',                words: ['regen', 'paraplu', 'storm', 'nat', 'herfst'] },
+        { art: 'dog',                 words: ['hond', 'hondje', 'puppy', 'uitlaten', 'woef'] },
+        { art: 'cat',                 words: ['kat', 'poes', 'kitten', 'miauw'] },
+        { art: 'tree',                words: ['bos', 'park', 'natuur', 'wandelen', 'dierentuin', 'boerderij', 'kinderboerderij', 'boom'] },
+        { art: 'tv',                  words: ['tv', 'film', 'bioscoop', 'bios', 'filmpje', 'tablet', 'televisie'] },
+        { art: 'heart',               words: ['lief', 'knuffel', 'kus', 'hart', 'trouwen', 'samen'] },
+        { art: 'snow',                words: ['sneeuw', 'schaats', 'winter', 'slee', 'ijsbaan'] },
+        { art: 'scissors',            words: ['kapper', 'knippen', 'haar', 'kapsel'] },
+        { art: 'bath',                words: ['bad', 'douche', 'douchen', 'tanden', 'wassen', 'bubbel'] },
+        { art: 'game',                words: ['spel', 'spelletje', 'puzzel', 'lego', 'duplo', 'gamen', 'blokken'] },
+        { art: 'star',                words: ['ster', 'speciaal', 'uitje', 'bijzonder', 'top'] }
+      ];
+
+      /* =====================================================================
+       * 3. STANDAARD DATA (VOLLEDIG ANONIEM, COMPATIBEL MET KOBO-BACK-UP)
+       * ===================================================================== */
+      var STANDAARD_DATA = {
+        settings: {
+          defaultView: 'week',
+          soundOn: true,
+          speechOn: true,
+          parentLock: false
+        },
+        kids: [
+          { id: 'kind1', name: 'Kind 1', art: 'boy_dark',   symbol: '1', color: 'sky' },
+          { id: 'kind2', name: 'Kind 2', art: 'girl_light', symbol: '2', color: 'coral' }
+        ],
+        pictos: [
+          // Mensen (licht & donker haar)
+          { id: 'man_light',       label: 'Man (licht)',            art: 'man_light',       cat: 'mensen', custom: false },
+          { id: 'man_dark',        label: 'Man (donker)',           art: 'man_dark',        cat: 'mensen', custom: false },
+          { id: 'woman_light',     label: 'Vrouw (licht)',          art: 'woman_light',     cat: 'mensen', custom: false },
+          { id: 'woman_dark',      label: 'Vrouw (donker)',         art: 'woman_dark',      cat: 'mensen', custom: false },
+          { id: 'boy_light',       label: 'Jongen (licht)',         art: 'boy_light',       cat: 'mensen', custom: false },
+          { id: 'boy_dark',        label: 'Jongen (donker)',        art: 'boy_dark',        cat: 'mensen', custom: false },
+          { id: 'girl_light',      label: 'Meisje (licht)',         art: 'girl_light',      cat: 'mensen', custom: false },
+          { id: 'girl_dark',       label: 'Meisje (donker)',        art: 'girl_dark',       cat: 'mensen', custom: false },
+          { id: 'boy_girl_light',  label: 'Jongen & meisje (licht)',  art: 'boy_girl_light',  cat: 'mensen', custom: false },
+          { id: 'boy_girl_dark',   label: 'Jongen & meisje (donker)', art: 'boy_girl_dark',   cat: 'mensen', custom: false },
+          { id: 'boy_boy_light',   label: 'Jongen & jongen (licht)',  art: 'boy_boy_light',   cat: 'mensen', custom: false },
+          { id: 'boy_boy_dark',    label: 'Jongen & jongen (donker)', art: 'boy_boy_dark',    cat: 'mensen', custom: false },
+          { id: 'girl_girl_light', label: 'Meisje & meisje (licht)',  art: 'girl_girl_light', cat: 'mensen', custom: false },
+          { id: 'girl_girl_dark',  label: 'Meisje & meisje (donker)', art: 'girl_girl_dark',  cat: 'mensen', custom: false },
+          { id: 'opa_oma',         label: 'Opa en oma',             art: 'grandparents',    cat: 'mensen', custom: false },
+          { id: 'oma',             label: 'Oma',                    art: 'grandma',         cat: 'mensen', custom: false },
+          { id: 'opa',             label: 'Opa',                    art: 'grandpa',         cat: 'mensen', custom: false },
+          { id: 'vriendje',        label: 'Vriendje',               art: 'friend_boy',      cat: 'mensen', custom: false },
+          { id: 'vriendinnetje',   label: 'Vriendinnetje',          art: 'friend_girl',     cat: 'mensen', custom: false },
+
+          // Activiteiten
+          { id: 'school',        label: 'School',        art: 'school',       cat: 'activiteiten', custom: false },
+          { id: 'opvang',        label: 'Opvang',        art: 'opvang',       cat: 'activiteiten', custom: false },
+          { id: 'zwemles',       label: 'Zwemles',       art: 'swim',         cat: 'activiteiten', custom: false },
+          { id: 'buitenspelen',  label: 'Buitenspelen',  art: 'outdoor',      cat: 'activiteiten', custom: false },
+          { id: 'monkeytown',    label: 'Monkeytown',    art: 'monkey',       cat: 'activiteiten', custom: false },
+          { id: 'konijnen_eten', label: 'Konijnen eten', art: 'rabbits_feed', cat: 'activiteiten', custom: false },
+          { id: 'circus',        label: 'Circus',        art: 'circus',       cat: 'activiteiten', custom: false },
+          { id: 'kleuterdans',   label: 'Kleuterdans',   art: 'dance',        cat: 'activiteiten', custom: false },
+          { id: 'sporten',       label: 'Sporten',       art: 'sports',       cat: 'activiteiten', custom: false },
+          { id: 'slapen',        label: 'Slapen',        art: 'sleep',        cat: 'activiteiten', custom: false },
+          { id: 'vrij',          label: 'Vrij',          art: 'free',         cat: 'activiteiten', custom: false },
+          { id: 'weekend',       label: 'Weekend',       art: 'weekend',      cat: 'activiteiten', custom: false },
+
+          // 7 Dagen
+          { id: 'dag_ma', label: 'Maandag',   art: 'day_ma', cat: 'dagen', custom: false },
+          { id: 'dag_di', label: 'Dinsdag',   art: 'day_di', cat: 'dagen', custom: false },
+          { id: 'dag_wo', label: 'Woensdag',  art: 'day_wo', cat: 'dagen', custom: false },
+          { id: 'dag_do', label: 'Donderdag', art: 'day_do', cat: 'dagen', custom: false },
+          { id: 'dag_vr', label: 'Vrijdag',   art: 'day_vr', cat: 'dagen', custom: false },
+          { id: 'dag_za', label: 'Zaterdag',  art: 'day_za', cat: 'dagen', custom: false },
+          { id: 'dag_zo', label: 'Zondag',    art: 'day_zo', cat: 'dagen', custom: false },
+
+          // 16 Nederlandse feestdagen
+          { id: 'nieuwjaar',       label: 'Nieuwjaar',       art: 'holiday_newyear',     cat: 'feestdagen', custom: false },
+          { id: 'carnaval',        label: 'Carnaval',        art: 'holiday_carnaval',    cat: 'feestdagen', custom: false },
+          { id: 'goede_vrijdag',   label: 'Goede Vrijdag',   art: 'holiday_goodfriday',  cat: 'feestdagen', custom: false },
+          { id: 'pasen',           label: 'Pasen',           art: 'holiday_easter',      cat: 'feestdagen', custom: false },
+          { id: 'koningsdag',      label: 'Koningsdag',      art: 'holiday_kingsday',    cat: 'feestdagen', custom: false },
+          { id: 'dodenherdenking', label: '4 mei',           art: 'holiday_remembrance', cat: 'feestdagen', custom: false },
+          { id: 'bevrijdingsdag',  label: 'Bevrijdingsdag',  art: 'holiday_liberation',  cat: 'feestdagen', custom: false },
+          { id: 'hemelvaart',      label: 'Hemelvaart',      art: 'holiday_ascension',   cat: 'feestdagen', custom: false },
+          { id: 'pinksteren',      label: 'Pinksteren',      art: 'holiday_pentecost',   cat: 'feestdagen', custom: false },
+          { id: 'moederdag',       label: 'Moederdag',       art: 'holiday_mothersday',  cat: 'feestdagen', custom: false },
+          { id: 'vaderdag',        label: 'Vaderdag',        art: 'holiday_fathersday',  cat: 'feestdagen', custom: false },
+          { id: 'dierendag',       label: 'Dierendag',       art: 'holiday_animalsday',  cat: 'feestdagen', custom: false },
+          { id: 'sint_maarten',    label: 'Sint-Maarten',    art: 'holiday_sintmaarten', cat: 'feestdagen', custom: false },
+          { id: 'sinterklaas',     label: 'Sinterklaas',     art: 'holiday_sinterklaas', cat: 'feestdagen', custom: false },
+          { id: 'kerst',           label: 'Kerst',           art: 'holiday_christmas',   cat: 'feestdagen', custom: false },
+          { id: 'oud_nieuw',       label: 'Oud & Nieuw',     art: 'holiday_newyearseve', cat: 'feestdagen', custom: false }
+        ],
+        entries: [
+          { id: 'e01', day: 0, part: 'ochtend', pictoId: 'school',        kidId: 'kind1', weekKey: null },
+          { id: 'e02', day: 0, part: 'ochtend', pictoId: 'opvang',        kidId: 'kind2', weekKey: null },
+          { id: 'e03', day: 0, part: 'middag',  pictoId: 'buitenspelen',  kidId: 'all',   weekKey: null },
+          { id: 'e04', day: 0, part: 'avond',   pictoId: 'konijnen_eten', kidId: 'all',   weekKey: null },
+          { id: 'e05', day: 0, part: 'avond',   pictoId: 'slapen',        kidId: 'all',   weekKey: null },
+
+          { id: 'e06', day: 1, part: 'ochtend', pictoId: 'school',        kidId: 'kind1', weekKey: null },
+          { id: 'e07', day: 1, part: 'ochtend', pictoId: 'opvang',        kidId: 'kind2', weekKey: null },
+          { id: 'e08', day: 1, part: 'middag',  pictoId: 'zwemles',       kidId: 'kind1', weekKey: null },
+          { id: 'e09', day: 1, part: 'middag',  pictoId: 'oma',           kidId: 'kind2', weekKey: null },
+          { id: 'e10', day: 1, part: 'avond',   pictoId: 'slapen',        kidId: 'all',   weekKey: null },
+
+          { id: 'e11', day: 2, part: 'ochtend', pictoId: 'school',        kidId: 'kind1', weekKey: null },
+          { id: 'e12', day: 2, part: 'ochtend', pictoId: 'vrij',          kidId: 'kind2', weekKey: null },
+          { id: 'e13', day: 2, part: 'middag',  pictoId: 'vriendje',      kidId: 'kind1', weekKey: null },
+          { id: 'e14', day: 2, part: 'middag',  pictoId: 'vriendinnetje', kidId: 'kind2', weekKey: null },
+          { id: 'e15', day: 2, part: 'avond',   pictoId: 'slapen',        kidId: 'all',   weekKey: null },
+
+          { id: 'e16', day: 3, part: 'ochtend', pictoId: 'school',        kidId: 'kind1', weekKey: null },
+          { id: 'e17', day: 3, part: 'ochtend', pictoId: 'opvang',        kidId: 'kind2', weekKey: null },
+          { id: 'e18', day: 3, part: 'middag',  pictoId: 'sporten',       kidId: 'kind1', weekKey: null },
+          { id: 'e19', day: 3, part: 'middag',  pictoId: 'opa_oma',       kidId: 'all',   weekKey: null },
+          { id: 'e20', day: 3, part: 'avond',   pictoId: 'slapen',        kidId: 'all',   weekKey: null },
+
+          { id: 'e21', day: 4, part: 'ochtend', pictoId: 'school',        kidId: 'kind1', weekKey: null },
+          { id: 'e22', day: 4, part: 'ochtend', pictoId: 'vrij',          kidId: 'kind2', weekKey: null },
+          { id: 'e23', day: 4, part: 'middag',  pictoId: 'kleuterdans',   kidId: 'kind2', weekKey: null },
+          { id: 'e24', day: 4, part: 'avond',   pictoId: 'slapen',        kidId: 'all',   weekKey: null },
+
+          { id: 'e25', day: 5, part: 'ochtend', pictoId: 'weekend',       kidId: 'all',   weekKey: null },
+          { id: 'e26', day: 5, part: 'middag',  pictoId: 'monkeytown',    kidId: 'all',   weekKey: null },
+          { id: 'e27', day: 5, part: 'avond',   pictoId: 'slapen',        kidId: 'all',   weekKey: null },
+
+          { id: 'e28', day: 6, part: 'ochtend', pictoId: 'weekend',       kidId: 'all',   weekKey: null },
+          { id: 'e29', day: 6, part: 'middag',  pictoId: 'buitenspelen',  kidId: 'all',   weekKey: null },
+          { id: 'e30', day: 6, part: 'avond',   pictoId: 'konijnen_eten', kidId: 'all',   weekKey: null },
+          { id: 'e31', day: 6, part: 'avond',   pictoId: 'slapen',        kidId: 'all',   weekKey: null }
+        ],
+        checks: {}
+      };
+
+      /* =====================================================================
+       * 4. HULPFUNCTIES (DATUM, FEESTDAGEN, OPSLAG, AUDIO & SPRAAK)
+       * ===================================================================== */
+      function escapeHtml(str) {
+        if (str === null || str === undefined) return '';
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function cloneObj(o) {
+        return JSON.parse(JSON.stringify(o));
+      }
+
+      function makeId(prefix) {
+        return prefix + '_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+      }
+
+      function cloneNoon(d) {
+        return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12, 0, 0, 0);
+      }
+
+      function addDays(d, n) {
+        var r = cloneNoon(d);
+        r.setDate(r.getDate() + n);
+        return r;
+      }
+
+      function isSameDate(a, b) {
+        return a.getFullYear() === b.getFullYear() &&
+               a.getMonth() === b.getMonth() &&
+               a.getDate() === b.getDate();
+      }
+
+      function getDutchDayIndex(d) {
+        return (d.getDay() + 6) % 7;
+      }
+
+      function getMondayOfWeek(d) {
+        return addDays(d, -getDutchDayIndex(d));
+      }
+
+      function pad2(n) {
+        return n < 10 ? ('0' + n) : String(n);
+      }
+
+      function getISOWeekInfo(d) {
+        var target = cloneNoon(d);
+        var dayNum = (target.getDay() + 6) % 7;
+        target.setDate(target.getDate() - dayNum + 3);
+        var isoYear = target.getFullYear();
+        var firstJan = new Date(isoYear, 0, 1, 12, 0, 0, 0);
+        var diffDays = Math.floor((target.getTime() - firstJan.getTime()) / 86400000);
+        var weekNum = 1 + Math.floor((diffDays + ((firstJan.getDay() + 6) % 7) - 3) / 7);
+        if (weekNum < 1) weekNum = 1;
+        return { year: isoYear, week: weekNum, key: isoYear + '-W' + pad2(weekNum) };
+      }
+
+      function formatFullDate(d) {
+        return DAY_NAMES[getDutchDayIndex(d)] + ' ' + d.getDate() + ' ' + MONTH_FULL[d.getMonth()];
+      }
+
+      function getEasterDate(year) {
+        var a = year % 19;
+        var b = Math.floor(year / 100);
+        var c = year % 100;
+        var d = Math.floor(b / 4);
+        var e = b % 4;
+        var f = Math.floor((b + 8) / 25);
+        var g = Math.floor((b - f + 1) / 3);
+        var h = (19 * a + b - d - g + 15) % 30;
+        var i = Math.floor(c / 4);
+        var k = c % 4;
+        var l = (32 + 2 * e + 2 * i - h - k) % 7;
+        var m = Math.floor((a + 11 * h + 22 * l) / 451);
+        var month = Math.floor((h + l - 7 * m + 114) / 31);
+        var day = ((h + l - 7 * m + 114) % 31) + 1;
+        return new Date(year, month - 1, day, 12, 0, 0, 0);
+      }
+
+      function getDutchHolidayForDate(d) {
+        var y = d.getFullYear();
+        var m = d.getMonth();
+        var dom = d.getDate();
+        var wd = d.getDay();
+
+        if (m === 0 && dom === 1) return { label: 'Nieuwjaar', art: 'holiday_newyear' };
+        if (m === 3 && dom === 27 && wd !== 0) return { label: 'Koningsdag', art: 'holiday_kingsday' };
+        if (m === 3 && dom === 26 && wd === 6) return { label: 'Koningsdag', art: 'holiday_kingsday' };
+        if (m === 4 && dom === 4) return { label: '4 mei', art: 'holiday_remembrance' };
+        if (m === 4 && dom === 5) return { label: 'Bevrijdingsdag', art: 'holiday_liberation' };
+        if (m === 4 && wd === 0 && dom >= 8 && dom <= 14) return { label: 'Moederdag', art: 'holiday_mothersday' };
+        if (m === 5 && wd === 0 && dom >= 15 && dom <= 21) return { label: 'Vaderdag', art: 'holiday_fathersday' };
+        if (m === 9 && dom === 4) return { label: 'Dierendag', art: 'holiday_animalsday' };
+        if (m === 10 && dom === 11) return { label: 'Sint-Maarten', art: 'holiday_sintmaarten' };
+        if (m === 11 && dom === 5) return { label: 'Sinterklaas', art: 'holiday_sinterklaas' };
+        if (m === 11 && dom === 25) return { label: '1e Kerstdag', art: 'holiday_christmas' };
+        if (m === 11 && dom === 26) return { label: '2e Kerstdag', art: 'holiday_christmas' };
+        if (m === 11 && dom === 31) return { label: 'Oud & Nieuw', art: 'holiday_newyearseve' };
+
+        var easter = getEasterDate(y);
+        var diffDays = Math.round((cloneNoon(d).getTime() - easter.getTime()) / 86400000);
+        if (diffDays === -49 || diffDays === -48 || diffDays === -47) return { label: 'Carnaval', art: 'holiday_carnaval' };
+        if (diffDays === -2) return { label: 'Goede Vrijdag', art: 'holiday_goodfriday' };
+        if (diffDays === 0) return { label: '1e Paasdag', art: 'holiday_easter' };
+        if (diffDays === 1) return { label: '2e Paasdag', art: 'holiday_easter' };
+        if (diffDays === 39) return { label: 'Hemelvaart', art: 'holiday_ascension' };
+        if (diffDays === 49) return { label: '1e Pinksterdag', art: 'holiday_pentecost' };
+        if (diffDays === 50) return { label: '2e Pinksterdag', art: 'holiday_pentecost' };
+        return null;
+      }
+
+      // Normaliseer geimporteerde data (ook rechtstreeks vanuit de Kobo Glo back-up!)
+      function normalizeData(data) {
+        var out = data || cloneObj(STANDAARD_DATA);
+        if (!out.settings) out.settings = {};
+        if (out.settings.defaultView !== 'day') out.settings.defaultView = 'week';
+        if (typeof out.settings.soundOn !== 'boolean') out.settings.soundOn = true;
+        if (typeof out.settings.speechOn !== 'boolean') out.settings.speechOn = true;
+        if (typeof out.settings.parentLock !== 'boolean') out.settings.parentLock = false;
+        if (!out.checks) out.checks = {};
+        if (!Array.isArray(out.kids) || out.kids.length === 0) {
+          out.kids = cloneObj(STANDAARD_DATA.kids);
+        }
+        for (var i = 0; i < out.kids.length; i++) {
+          if (!out.kids[i].color || !KID_PALETTES[out.kids[i].color]) {
+            out.kids[i].color = KID_PALETTE_KEYS[i % KID_PALETTE_KEYS.length];
+          }
+        }
+        return out;
+      }
+
+      function loadData() {
+        try {
+          var raw = window.localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            if (parsed && parsed.pictos && parsed.entries && parsed.kids) {
+              return normalizeData(parsed);
+            }
+          }
+        } catch (err) {
+          // Negeer opslagfouten in beveiligde sandbox
+        }
+        return normalizeData(cloneObj(STANDAARD_DATA));
+      }
+
+      function saveData() {
+        try {
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+        } catch (err) {
+          // Negeer opslagfouten
+        }
+      }
+
+      function renderArtSvg(artKey, size, labelForLetter, extraClass, customHex) {
+        var fn = SVG_ART[artKey] || SVG_ART.star;
+        var s = size || 40;
+        var cls = extraClass ? (' ' + extraClass) : '';
+        return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="' + s + '" height="' + s + '" class="inline-block shrink-0' + cls + '">' + fn(labelForLetter, customHex) + '</svg>';
+      }
+
+      function matchArtForWord(word) {
+        var w = String(word || '').trim().toLowerCase();
+        if (!w) return { art: 'star', matchedWord: null };
+        var bestArt = null;
+        var bestWord = null;
+        var bestLen = 0;
+        for (var i = 0; i < ART_KEYWORDS.length; i++) {
+          var group = ART_KEYWORDS[i];
+          for (var j = 0; j < group.words.length; j++) {
+            var kw = group.words[j];
+            if (w === kw) return { art: group.art, matchedWord: kw };
+            if (w.indexOf(kw) !== -1 && kw.length > bestLen) {
+              bestLen = kw.length;
+              bestArt = group.art;
+              bestWord = kw;
+            }
+          }
+        }
+        if (bestArt) return { art: bestArt, matchedWord: bestWord };
+        return { art: 'letter_badge', matchedWord: null };
+      }
+
+      // Zachte Web Audio API beloningsgeluidjes (werkt 100% offline op iPad!)
+      var audioCtx = null;
+      function playChime(type) {
+        if (!appData.settings.soundOn) return;
+        try {
+          var Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          if (!audioCtx) audioCtx = new Ctx();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          var now = audioCtx.currentTime;
+          var notes = type === 'fanfare'
+            ? [523.25, 659.25, 783.99, 1046.5]
+            : (type === 'done' ? [523.25, 783.99] : [360]);
+
+          for (var i = 0; i < notes.length; i++) {
+            var osc = audioCtx.createOscillator();
+            var gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(notes[i], now + i * 0.08);
+            gain.gain.setValueAtTime(0.001, now + i * 0.08);
+            gain.gain.exponentialRampToValueAtTime(type === 'undo' ? 0.07 : 0.14, now + i * 0.08 + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.08 + (type === 'fanfare' ? 0.45 : 0.25));
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now + i * 0.08);
+            osc.stop(now + i * 0.08 + 0.5);
+          }
+        } catch (err) {
+          // Audio niet beschikbaar
+        }
+      }
+
+      // Nederlandse spraak voor niet-lezende kinderen (native iPadOS stem!)
+      function speakDutch(text) {
+        if (!appData.settings.speechOn) return;
+        try {
+          if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+          window.speechSynthesis.cancel();
+          var utter = new SpeechSynthesisUtterance(text);
+          utter.lang = 'nl-NL';
+          utter.rate = 0.92;
+          utter.pitch = 1.05;
+          window.speechSynthesis.speak(utter);
+        } catch (err) {
+          // Spraak niet beschikbaar
+        }
+      }
+
+      function kidPalette(kid) {
+        return (kid && KID_PALETTES[kid.color]) || KID_PALETTES.sky;
+      }
+
+      function cleanSpeechLabel(label) {
+        return String(label || '')
+          .replace(/\(licht\)/gi, '')
+          .replace(/\(donker\)/gi, '')
+          .trim();
+      }
+
+      /* =====================================================================
+       * 5. APPLICATIESTATUS
+       * ===================================================================== */
+      var appData = loadData();
+      var uiState = {
+        view: appData.settings.defaultView === 'day' ? 'day' : 'week',
+        monday: getMondayOfWeek(new Date()),
+        dayDate: cloneNoon(new Date()),
+        selectedKid: 'all',
+        editMode: false,
+        modal: null
+      };
+
+      var pickerState = null;       // { day, part, kidId, onceOnly, cat, search, selectedIds }
+      var creatorState = null;      // { word, art, manualArt, matchInfo, customHex, fromPicker, error }
+      var settingsTab = 'kids';     // 'kids' | 'pictos' | 'options' | 'ipad'
+      var kidsDraft = null;
+      var confirmConfig = null;
+      var mathLockState = null;     // { a, b, answer, options, onUnlock, error }
+      var toastTimer = null;
+
+      function findPicto(id) {
+        for (var i = 0; i < appData.pictos.length; i++) {
+          if (appData.pictos[i].id === id) return appData.pictos[i];
+        }
+        return null;
+      }
+
+      function findKid(id) {
+        for (var i = 0; i < appData.kids.length; i++) {
+          if (appData.kids[i].id === id) return appData.kids[i];
+        }
+        return null;
+      }
+
+      function getEntriesForCell(dayIdx, partKey, weekKey, kidFilter) {
+        var list = [];
+        for (var i = 0; i < appData.entries.length; i++) {
+          var en = appData.entries[i];
+          if (en.day !== dayIdx || en.part !== partKey) continue;
+          if (en.weekKey && en.weekKey !== weekKey) continue;
+          if (kidFilter !== 'all' && en.kidId !== 'all' && en.kidId !== kidFilter) continue;
+          list.push(en);
+        }
+        return list;
+      }
+
+      function getCheckKey(weekKey, dayIdx, partKey, entryId) {
+        return weekKey + '|' + dayIdx + '|' + partKey + '|' + entryId;
+      }
+
+      function isEntryDone(weekKey, dayIdx, partKey, entryId) {
+        return !!appData.checks[getCheckKey(weekKey, dayIdx, partKey, entryId)];
+      }
+
+      function getDayCompletion(weekKey, dayIdx) {
+        var total = 0;
+        var done = 0;
+        for (var p = 0; p < PART_ORDER.length; p++) {
+          var list = getEntriesForCell(dayIdx, PART_ORDER[p], weekKey, uiState.selectedKid);
+          for (var i = 0; i < list.length; i++) {
+            if (findPicto(list[i].pictoId)) {
+              total++;
+              if (isEntryDone(weekKey, dayIdx, PART_ORDER[p], list[i].id)) done++;
+            }
+          }
+        }
+        return { total: total, done: done, pct: total > 0 ? Math.round((done / total) * 100) : 0 };
+      }
+
+      function showToast(msg) {
+        var root = document.getElementById('toast-root');
+        if (!root) return;
+        root.innerHTML = '<div class="px-5 py-2.5 rounded-full bg-[#2D2A26] text-white text-sm font-bold shadow-lg border border-white/10">' + escapeHtml(msg) + '</div>';
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+          root.innerHTML = '';
+        }, 2300);
+      }
+
+      function requestParentAction(callback) {
+        if (!appData.settings.parentLock || uiState.editMode) {
+          callback();
+          return;
+        }
+        var a = 2 + Math.floor(Math.random() * 6);
+        var b = 2 + Math.floor(Math.random() * 5);
+        var ans = a + b;
+        var choices = [ans];
+        while (choices.length < 4) {
+          var cand = ans + (Math.floor(Math.random() * 7) - 3);
+          if (cand > 0 && choices.indexOf(cand) === -1) choices.push(cand);
+        }
+        choices.sort(function () { return Math.random() - 0.5; });
+        mathLockState = { a: a, b: b, answer: ans, options: choices, onUnlock: callback, error: '' };
+        uiState.modal = 'mathlock';
+        renderMathLockModal();
+      }
+
+      /* =====================================================================
+       * 6. HOOFDRENDERING (KOPBALK, NAVIGATIE, WEEKRASTER & DAGRASTER)
+       * ===================================================================== */
+      function render() {
+        var root = document.getElementById('app-root');
+        if (!root) return;
+
+        var weekInfo = getISOWeekInfo(uiState.view === 'week' ? uiState.monday : uiState.dayDate);
+        var endSun = addDays(uiState.monday, 6);
+        var subtitle = uiState.view === 'week'
+          ? ('Week ' + weekInfo.week + ' · ' + uiState.monday.getDate() + ' ' + MONTH_SHORT[uiState.monday.getMonth()] + ' – ' + endSun.getDate() + ' ' + MONTH_SHORT[endSun.getMonth()])
+          : ('Week ' + weekInfo.week + ' · ' + formatFullDate(uiState.dayDate));
+
+        var html = '';
+
+        // Kopbalk (zwevende afgeronde balk, lekker ruim voor iPad-tikken)
+        html += '<header class="bg-white border-2 border-[#EAE3D7] rounded-3xl shadow-sm px-4 sm:px-5 py-3 mb-3 flex flex-col md:flex-row md:items-center md:justify-between gap-3">';
+        html += '<div class="flex items-center gap-3 min-w-0">';
+        html += '<div class="w-12 h-12 rounded-2xl bg-[#FFF3D6] border-2 border-[#F2DFB3] flex items-center justify-center shrink-0 shadow-inner">' + renderArtSvg('day_zo', 34) + '</div>';
+        html += '<div class="min-w-0">';
+        html += '<h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-[#2D2A26] leading-tight truncate">Picto Weekplanner</h1>';
+        html += '<p class="text-xs sm:text-sm font-semibold text-[#7A7268] leading-snug">' + escapeHtml(subtitle) + '</p>';
+        html += '</div></div>';
+
+        // Rechter knopgroep
+        html += '<div class="flex flex-wrap items-center gap-2">';
+        html += '<button type="button" data-action="toggle-audio" class="min-h-[44px] px-3.5 rounded-2xl border-2 font-bold text-sm flex items-center gap-1.5 transition active:scale-95 ' +
+          (appData.settings.speechOn ? 'bg-[#E6F2FB] border-[#9EC8E8] text-[#1D4E75]' : 'bg-[#F5F1EB] border-[#E0D8CA] text-[#7A7268]') + '" title="Voorleesstem aan/uit">';
+        html += renderArtSvg(appData.settings.speechOn ? 'ui_speaker' : 'ui_mute', 18);
+        html += '<span>' + (appData.settings.speechOn ? 'Spraak' : 'Stil') + '</span></button>';
+
+        html += '<button type="button" data-action="toggle-edit" class="min-h-[44px] px-4 rounded-2xl border-2 font-bold text-sm flex items-center gap-1.5 transition active:scale-95 ' +
+          (uiState.editMode ? 'bg-[#2D2A26] border-[#2D2A26] text-white shadow-sm' : 'bg-white border-[#DDD4C6] text-[#2D2A26] hover:bg-[#F7F3EC]') + '">';
+        html += renderArtSvg(uiState.editMode ? 'ui_unlock' : 'ui_lock', 17);
+        html += '<span>' + (uiState.editMode ? 'Klaar' : 'Aanpassen') + '</span></button>';
+
+        html += '<button type="button" data-action="open-settings" class="min-h-[44px] px-4 rounded-2xl border-2 border-[#DDD4C6] bg-white hover:bg-[#F7F3EC] text-[#2D2A26] font-bold text-sm flex items-center gap-1.5 transition active:scale-95">';
+        html += renderArtSvg('ui_gear', 17);
+        html += '<span>Beheer</span></button>';
+        html += '</div></header>';
+
+        // Navigatie & Kindfilter
+        html += '<div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 mb-3">';
+
+        html += '<div class="flex flex-wrap items-center gap-2">';
+        // Week / Dag schakelaar
+        html += '<div class="inline-flex p-1 rounded-2xl bg-[#EFEAE0] border border-[#E0D8CA]">';
+        html += '<button type="button" data-action="set-view" data-view="week" class="min-h-[40px] px-4 rounded-xl font-extrabold text-sm transition active:scale-95 ' +
+          (uiState.view === 'week' ? 'bg-white text-[#2D2A26] shadow-sm' : 'text-[#736B60]') + '">Week</button>';
+        html += '<button type="button" data-action="set-view" data-view="day" class="min-h-[40px] px-4 rounded-xl font-extrabold text-sm transition active:scale-95 ' +
+          (uiState.view === 'day' ? 'bg-white text-[#2D2A26] shadow-sm' : 'text-[#736B60]') + '">Dag</button>';
+        html += '</div>';
+
+        // Pijltjes & Vandaag
+        var isWeek = uiState.view === 'week';
+        html += '<div class="inline-flex items-center gap-1">';
+        html += '<button type="button" data-action="' + (isWeek ? 'prev-week' : 'prev-day') + '" class="w-11 h-11 rounded-2xl bg-white border-2 border-[#E4DCD0] font-extrabold text-[#2D2A26] hover:bg-[#F6F2EB] transition active:scale-95" aria-label="Vorige">&#9664;</button>';
+        html += '<button type="button" data-action="go-today" class="min-h-[44px] px-3.5 rounded-2xl bg-white border-2 border-[#E4DCD0] font-bold text-sm text-[#2D2A26] hover:bg-[#F6F2EB] transition active:scale-95">' + (isWeek ? 'Deze week' : 'Vandaag') + '</button>';
+        html += '<button type="button" data-action="' + (isWeek ? 'next-week' : 'next-day') + '" class="w-11 h-11 rounded-2xl bg-white border-2 border-[#E4DCD0] font-extrabold text-[#2D2A26] hover:bg-[#F6F2EB] transition active:scale-95" aria-label="Volgende">&#9654;</button>';
+        html += '</div></div>';
+
+        // Kindfilter-knoppen
+        html += '<div class="flex flex-wrap items-center gap-2">';
+        html += '<button type="button" data-action="filter-kid" data-kid="all" class="min-h-[44px] pl-2 pr-3.5 rounded-full border-2 font-bold text-sm flex items-center gap-2 transition active:scale-95 ' +
+          (uiState.selectedKid === 'all' ? 'bg-[#2D2A26] border-[#2D2A26] text-white shadow-sm' : 'bg-white border-[#E4DCD0] text-[#2D2A26] hover:bg-[#F6F2EB]') + '">';
+        html += '<span class="w-7 h-7 rounded-full bg-[#EFEAE0] text-[#2D2A26] flex items-center justify-center">' + renderArtSvg('ui_people', 18) + '</span>Samen</button>';
+
+        for (var k = 0; k < appData.kids.length; k++) {
+          var kid = appData.kids[k];
+          var kp = kidPalette(kid);
+          var isAct = uiState.selectedKid === kid.id;
+          html += '<button type="button" data-action="filter-kid" data-kid="' + escapeHtml(kid.id) + '" class="min-h-[44px] pl-1.5 pr-3.5 rounded-full border-2 font-bold text-sm flex items-center gap-2 transition active:scale-95 ' +
+            (isAct ? (kp.badge + ' border-transparent shadow-sm') : 'bg-white border-[#E4DCD0] text-[#2D2A26] hover:bg-[#F6F2EB]') + '">';
+          html += '<span class="w-8 h-8 rounded-full bg-white border border-black/10 flex items-center justify-center">' + renderArtSvg(kid.art, 24, kid.symbol) + '</span>';
+          html += '<span>' + escapeHtml(kid.name) + '</span></button>';
+        }
+        html += '</div></div>';
+
+        // Duidelijke ouder-modus balk
+        if (uiState.editMode) {
+          html += '<div class="mb-3 px-4 py-2.5 rounded-2xl bg-[#FFF3D6] border-2 border-dashed border-[#D9A74A] text-[#7A4F01] text-sm font-bold text-center">';
+          html += 'Ouder-modus actief: tik op <strong>+</strong> om picto’s toe te voegen, of op <strong>&times;</strong> om weg te halen. Klaar? Tik op <strong>Klaar</strong>.';
+          html += '</div>';
+        }
+
+        // Raster-weergave (swipebaar!)
+        html += '<main id="planner-swipe-zone">';
+        if (uiState.view === 'week') {
+          html += renderWeekGrid(weekInfo);
+        } else {
+          html += renderDayGrid();
+        }
+        html += '</main>';
+
+        // Subtiele voettekst met snelkoppeling naar iPad-tip
+        html += '<footer class="mt-4 flex flex-wrap items-center justify-center gap-3 text-xs font-semibold text-[#8A8276]">';
+        html += '<span>Veeg op het bord naar links of rechts voor de vorige of volgende ' + (uiState.view === 'week' ? 'week' : 'dag') + '</span>';
+        html += '<span>·</span>';
+        html += '<button type="button" data-action="open-ipad-help" class="underline hover:text-[#2D2A26] font-bold">Zet als app op beginscherm</button>';
+        html += '</footer>';
+
+        root.innerHTML = html;
+        attachSwipeListeners();
+      }
+
+      /* WEEKRASTER (Ma-Zo naast elkaar x Ochtend/Middag/Avond onder elkaar) */
+      function renderWeekGrid(weekInfo) {
+        var realToday = new Date();
+        var showKidBadge = uiState.selectedKid === 'all';
+
+        var html = '<div class="bg-white border-2 border-[#EAE3D7] rounded-3xl shadow-sm overflow-x-auto">';
+        html += '<table class="w-full min-w-[720px] border-collapse table-fixed">';
+
+        // Koprij met 7 dagen + eigen DAG-PICTO + feestdag-label
+        html += '<thead><tr>';
+        html += '<th class="w-[82px] bg-[#F5F1EB] border-b-2 border-r-2 border-[#EAE3D7] p-2 text-center text-[11px] font-extrabold uppercase tracking-wider text-[#7A7268]">Dagdeel</th>';
+
+        for (var d = 0; d < 7; d++) {
+          var dt = addDays(uiState.monday, d);
+          var isToday = isSameDate(dt, realToday);
+          var hol = getDutchHolidayForDate(dt);
+          html += '<th data-action="jump-day" data-day="' + d + '" class="cursor-pointer align-top p-2 border-b-2 ' + (d < 6 ? 'border-r-2 ' : '') + 'border-[#EAE3D7] transition hover:bg-[#FAF6EE] ' +
+            (isToday ? 'bg-[#FFF3D6]' : 'bg-[#FCFAF6]') + '" title="Open dagraster">';
+          html += '<div class="mx-auto w-11 h-11 rounded-2xl bg-white border-2 ' + (isToday ? 'border-[#E09F1F] shadow-sm' : 'border-[#EAE3D7]') + ' flex items-center justify-center mb-1">' + renderArtSvg(DAY_PICTOS[d], 32) + '</div>';
+          html += '<div class="text-sm font-extrabold text-[#2D2A26] leading-tight">' + DAY_SHORT[d] + '</div>';
+          html += '<div class="text-[11px] font-semibold text-[#7A7268]">' + dt.getDate() + ' ' + MONTH_SHORT[dt.getMonth()] + '</div>';
+          if (hol) {
+            html += '<div class="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-[#FCE7EA] border border-[#F2B5BE] text-[#8E2438] text-[9px] font-extrabold leading-tight max-w-full truncate">' + escapeHtml(hol.label) + '</div>';
+          }
+          if (isToday) {
+            html += '<div class="mt-1"><span class="inline-block px-2 py-0.5 rounded-full bg-[#E09F1F] text-white text-[9px] font-extrabold tracking-wide">VANDAAG</span></div>';
+          }
+          html += '</th>';
+        }
+        html += '</tr></thead><tbody>';
+
+        // 3 rijen voor Ochtend / Middag / Avond
+        for (var p = 0; p < PART_ORDER.length; p++) {
+          var partKey = PART_ORDER[p];
+          var pst = PART_STYLES[partKey];
+          var isLastRow = p === PART_ORDER.length - 1;
+
+          html += '<tr>';
+          html += '<th class="' + pst.headBg + ' ' + pst.headText + ' border-r-2 ' + (!isLastRow ? 'border-b-2 ' : '') + 'border-[#EAE3D7] p-2 text-center align-middle">';
+          html += '<div class="flex flex-col items-center gap-1">' + renderArtSvg(PART_ICONS[partKey], 26) + '<span class="text-xs font-extrabold">' + PART_LABELS[partKey] + '</span></div>';
+          html += '</th>';
+
+          for (var col = 0; col < 7; col++) {
+            var colDate = addDays(uiState.monday, col);
+            var colToday = isSameDate(colDate, realToday);
+            var entries = getEntriesForCell(col, partKey, weekInfo.key, uiState.selectedKid);
+
+            html += '<td class="align-top p-1.5 ' + (col < 6 ? 'border-r-2 ' : '') + (!isLastRow ? 'border-b-2 ' : '') + 'border-[#EAE3D7] ' + (colToday ? 'bg-[#FFFDF5]' : pst.colBg) + '">';
+
+            if (entries.length === 0 && !uiState.editMode) {
+              html += '<div class="py-7 text-center text-[#CFC7B8] font-bold text-lg select-none">&mdash;</div>';
+            }
+
+            html += '<div class="flex flex-col gap-1.5">';
+            for (var ei = 0; ei < entries.length; ei++) {
+              var en = entries[ei];
+              var pic = findPicto(en.pictoId);
+              if (!pic) continue;
+              var done = isEntryDone(weekInfo.key, col, partKey, en.id);
+              var kd = en.kidId !== 'all' ? findKid(en.kidId) : null;
+              var kpal = kd ? kidPalette(kd) : null;
+
+              html += '<div data-action="toggle-check" data-week="' + escapeHtml(weekInfo.key) + '" data-day="' + col + '" data-part="' + partKey + '" data-entry="' + escapeHtml(en.id) + '" data-label="' + escapeHtml(cleanSpeechLabel(pic.label)) + '" ' +
+                'class="relative rounded-2xl border-2 p-2 pb-1.5 text-center cursor-pointer transition active:scale-95 select-none ' +
+                (done ? 'bg-[#E9F7EF] border-[#7BC49A] border-dashed' : 'bg-white border-[#E4DCD0] shadow-sm hover:border-[#C9BFA9]') + '">';
+
+              // Kind-badge (in Samen-weergave)
+              if (showKidBadge && kd) {
+                html += '<span class="absolute top-1 left-1 min-w-[19px] h-[19px] px-1 rounded-full text-[10px] font-extrabold flex items-center justify-center shadow-sm ' + kpal.badge + '">' + escapeHtml(kd.symbol) + '</span>';
+              }
+
+              // Afvink-badge
+              if (done) {
+                html += '<span class="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-[#2E9E62] text-white text-xs font-extrabold flex items-center justify-center border-2 border-white shadow">&#10003;</span>';
+              }
+
+              // Verwijderknop in ouder-modus
+              if (uiState.editMode) {
+                html += '<button type="button" data-action="delete-entry" data-entry="' + escapeHtml(en.id) + '" class="absolute -top-1.5 -left-1.5 w-6 h-6 rounded-full bg-[#D95D5D] text-white text-sm font-extrabold flex items-center justify-center border-2 border-white shadow hover:bg-[#BE4444]" aria-label="Verwijder">&times;</button>';
+              }
+
+              html += '<div class="flex justify-center mb-0.5 ' + (done ? 'opacity-45' : '') + '">' + renderArtSvg(pic.art, 38, pic.label, '', pic.tint) + '</div>';
+              html += '<div class="text-[11px] font-extrabold leading-tight break-words text-[#2D2A26] ' + (done ? 'line-through opacity-55' : '') + '">' + escapeHtml(pic.label) + '</div>';
+              if (en.weekKey) {
+                html += '<div class="mt-0.5 inline-block px-1.5 rounded-full bg-[#FFF3D6] text-[#9A6305] text-[9px] font-extrabold">1&times;</div>';
+              }
+              html += '</div>';
+            }
+
+            if (uiState.editMode) {
+              html += '<button type="button" data-action="open-picker" data-day="' + col + '" data-part="' + partKey + '" class="w-full min-h-[38px] rounded-2xl border-2 border-dashed border-[#C7BCAE] bg-white/70 hover:bg-white text-[#6E675F] font-extrabold text-lg flex items-center justify-center transition active:scale-95">+</button>';
+            }
+
+            html += '</div></td>';
+          }
+          html += '</tr>';
+        }
+        html += '</tbody></table></div>';
+
+        // Legenda voor de kind-badges
+        if (showKidBadge) {
+          html += '<div class="mt-2.5 px-4 py-2 rounded-2xl bg-white border border-[#EAE3D7] flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-xs font-bold text-[#5C554C]">';
+          for (var lk = 0; lk < appData.kids.length; lk++) {
+            var lkid = appData.kids[lk];
+            var lp = kidPalette(lkid);
+            html += '<span class="inline-flex items-center gap-1.5"><span class="w-5 h-5 rounded-full text-[10px] font-extrabold inline-flex items-center justify-center ' + lp.badge + '">' + escapeHtml(lkid.symbol) + '</span>' + escapeHtml(lkid.name) + '</span>';
+          }
+          html += '<span class="text-[#8A8276]">Zonder rondje = samen</span></div>';
+        }
+
+        return html;
+      }
+
+      /* DAGRASTER (Groot 3-koloms iPad bord: Ochtend | Middag | Avond) */
+      function renderDayGrid() {
+        var dObj = uiState.dayDate;
+        var weekInfo = getISOWeekInfo(dObj);
+        var dayIdx = getDutchDayIndex(dObj);
+        var isToday = isSameDate(dObj, new Date());
+        var hol = getDutchHolidayForDate(dObj);
+        var prog = getDayCompletion(weekInfo.key, dayIdx);
+        var showKidBadge = uiState.selectedKid === 'all';
+        var allDone = prog.total > 0 && prog.done === prog.total;
+
+        var html = '';
+
+        // Hero dagbanner met groot DAG-PICTO + voorleesknop
+        html += '<section class="rounded-3xl bg-white border-2 border-[#EAE3D7] shadow-sm p-4 sm:p-5 mb-3">';
+        html += '<div class="flex items-center justify-between gap-3">';
+        html += '<button type="button" data-action="prev-day" class="w-12 h-12 rounded-2xl bg-[#F5F1EB] hover:bg-[#EAE3D7] text-[#2D2A26] font-extrabold text-lg shrink-0 transition active:scale-95" aria-label="Vorige dag">&#9664;</button>';
+
+        html += '<div class="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-5 text-center sm:text-left min-w-0">';
+        html += '<div class="px-3.5 py-2.5 rounded-3xl bg-[#FFF7E6] border-2 border-[#F2DFB3] flex flex-col items-center shrink-0">';
+        html += renderArtSvg(DAY_PICTOS[dayIdx], 60);
+        html += '<span class="mt-0.5 text-[11px] font-extrabold text-[#7A4F01]">' + escapeHtml(DAY_PICTO_WORDS[dayIdx]) + '</span>';
+        html += '</div>';
+
+        html += '<div class="min-w-0">';
+        html += '<div class="flex flex-wrap items-center justify-center sm:justify-start gap-2">';
+        html += '<h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#2D2A26]">' + escapeHtml(formatFullDate(dObj)) + '</h2>';
+        if (isToday) {
+          html += '<span class="px-2.5 py-0.5 rounded-full bg-[#E09F1F] text-white text-xs font-extrabold tracking-wide">VANDAAG</span>';
+        }
+        html += '</div>';
+
+        html += '<div class="mt-1.5 flex flex-wrap items-center justify-center sm:justify-start gap-2">';
+        if (hol) {
+          html += '<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FCE7EA] border border-[#F2B5BE] text-[#8E2438] text-xs font-extrabold">' + renderArtSvg(hol.art, 20) + escapeHtml(hol.label) + '</span>';
+        }
+        if (uiState.selectedKid !== 'all') {
+          var fk = findKid(uiState.selectedKid);
+          if (fk) {
+            html += '<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-extrabold ' + kidPalette(fk).soft + '">' + escapeHtml(fk.name) + '</span>';
+          }
+        }
+        html += '<button type="button" data-action="speak-day" class="min-h-[34px] px-3 rounded-full bg-[#E6F2FB] hover:bg-[#D5E9F8] border border-[#9EC8E8] text-[#1D4E75] text-xs font-extrabold inline-flex items-center gap-1.5 transition active:scale-95">';
+        html += renderArtSvg('ui_speaker', 15) + 'Lees dag voor</button>';
+        html += '</div></div></div>';
+
+        html += '<button type="button" data-action="next-day" class="w-12 h-12 rounded-2xl bg-[#F5F1EB] hover:bg-[#EAE3D7] text-[#2D2A26] font-extrabold text-lg shrink-0 transition active:scale-95" aria-label="Volgende dag">&#9654;</button>';
+        html += '</div>';
+
+        // Voortgangsbalk
+        html += '<div class="mt-4 pt-3 border-t border-[#F0EAE0]">';
+        html += '<div class="flex items-center justify-between text-sm font-extrabold mb-1.5">';
+        html += '<span class="' + (allDone ? 'text-[#237A4B]' : 'text-[#5C554C]') + '">' +
+          (prog.total === 0 ? 'Geen picto’s op deze dag' : (prog.done + ' van ' + prog.total + ' klaar' + (allDone ? ' — Goed gedaan!' : ''))) + '</span>';
+        html += '<span class="text-[#7A7268]">' + prog.pct + '%</span></div>';
+        html += '<div class="w-full h-4 rounded-full bg-[#EFEAE0] overflow-hidden">';
+        html += '<div class="h-full rounded-full transition-all duration-300 ' + (allDone ? 'bg-[#2E9E62]' : 'bg-[#4BA3D9]') + '" style="width:' + prog.pct + '%;"></div>';
+        html += '</div></div>';
+
+        if (allDone) {
+          html += '<div class="mt-3 px-4 py-2.5 rounded-2xl bg-[#E9F7EF] border-2 border-[#7BC49A] flex items-center justify-center gap-2 text-[#1D6B41] font-extrabold text-sm">';
+          html += renderArtSvg('star', 24) + '<span>Alles van vandaag is afgevinkt! Topper!</span>' + renderArtSvg('party', 24);
+          html += '</div>';
+        }
+        html += '</section>';
+
+        // Groot 3-koloms raster (Ochtend | Middag | Avond)
+        html += '<div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">';
+        for (var c = 0; c < PART_ORDER.length; c++) {
+          var partKey = PART_ORDER[c];
+          var pst = PART_STYLES[partKey];
+          var entries = getEntriesForCell(dayIdx, partKey, weekInfo.key, uiState.selectedKid);
+
+          html += '<section class="rounded-3xl border-2 overflow-hidden flex flex-col ' + pst.border + ' ' + pst.dayCol + ' shadow-sm">';
+          html += '<div class="px-4 py-3 border-b-2 flex items-center justify-center gap-2.5 ' + pst.dayHead + '">';
+          html += renderArtSvg(PART_ICONS[partKey], 30);
+          html += '<h3 class="text-lg font-extrabold tracking-tight">' + PART_LABELS[partKey] + '</h3></div>';
+
+          html += '<div class="p-3.5 flex flex-col gap-3 flex-1">';
+          if (entries.length === 0 && !uiState.editMode) {
+            html += '<div class="flex-1 flex items-center justify-center py-10 text-[#C5BCB0] font-bold text-xl">&mdash;</div>';
+          }
+
+          for (var i = 0; i < entries.length; i++) {
+            var en = entries[i];
+            var pic = findPicto(en.pictoId);
+            if (!pic) continue;
+            var done = isEntryDone(weekInfo.key, dayIdx, partKey, en.id);
+            var kd = en.kidId !== 'all' ? findKid(en.kidId) : null;
+            var kp = kd ? kidPalette(kd) : null;
+
+            html += '<div data-action="toggle-check" data-week="' + escapeHtml(weekInfo.key) + '" data-day="' + dayIdx + '" data-part="' + partKey + '" data-entry="' + escapeHtml(en.id) + '" data-label="' + escapeHtml(cleanSpeechLabel(pic.label)) + '" ' +
+              'class="relative rounded-3xl border-2 p-4 text-center cursor-pointer transition active:scale-[0.97] select-none ' +
+              (done ? 'bg-[#E9F7EF] border-[#7BC49A] border-dashed' : 'bg-white border-[#E4DCD0] shadow-sm hover:shadow-md') + '">';
+
+            // Spreek-knopje linksboven (zodat kids het woord kunnen horen zonder af te vinken)
+            if (!uiState.editMode) {
+              html += '<button type="button" data-action="speak-word" data-label="' + escapeHtml(cleanSpeechLabel(pic.label)) + '" class="absolute top-2.5 left-2.5 w-9 h-9 rounded-full bg-[#EEF6FC] hover:bg-[#D5E9F8] text-[#1D4E75] flex items-center justify-center transition active:scale-90" aria-label="Lees voor">' + renderArtSvg('ui_speaker', 17) + '</button>';
+            }
+
+            // Afvink-badge rechtsboven
+            if (done) {
+              html += '<span class="absolute top-2.5 right-2.5 w-9 h-9 rounded-full bg-[#2E9E62] text-white text-lg font-extrabold flex items-center justify-center shadow">&#10003;</span>';
+            }
+
+            // Verwijderknop in ouder-modus
+            if (uiState.editMode) {
+              html += '<button type="button" data-action="delete-entry" data-entry="' + escapeHtml(en.id) + '" class="absolute top-2.5 left-2.5 w-9 h-9 rounded-full bg-[#D95D5D] text-white text-xl font-extrabold flex items-center justify-center shadow hover:bg-[#BE4444]" aria-label="Verwijder">&times;</button>';
+            }
+
+            html += '<div class="flex justify-center mb-2 ' + (done ? 'opacity-45' : '') + '">' + renderArtSvg(pic.art, 84, pic.label, '', pic.tint) + '</div>';
+            html += '<div class="text-xl font-extrabold text-[#2D2A26] leading-tight ' + (done ? 'line-through opacity-55' : '') + '">' + escapeHtml(pic.label) + '</div>';
+
+            if (showKidBadge && kd) {
+              html += '<div class="mt-2"><span class="inline-flex items-center px-3 py-0.5 rounded-full text-xs font-extrabold ' + kp.badge + '">' + escapeHtml(kd.name) + '</span></div>';
+            }
+            if (en.weekKey) {
+              html += '<div class="mt-1.5"><span class="inline-block px-2.5 py-0.5 rounded-full bg-[#FFF3D6] text-[#9A6305] text-[11px] font-extrabold">Alleen deze week</span></div>';
+            }
+            html += '</div>';
+          }
+
+          if (uiState.editMode) {
+            html += '<button type="button" data-action="open-picker" data-day="' + dayIdx + '" data-part="' + partKey + '" class="w-full min-h-[54px] rounded-2xl border-2 border-dashed border-[#BEB2A3] bg-white/75 hover:bg-white text-[#5C554C] font-extrabold text-base flex items-center justify-center gap-2 transition active:scale-95">';
+            html += renderArtSvg('ui_plus', 18) + '<span>Picto toevoegen</span></button>';
+          }
+
+          html += '</div></section>';
+        }
+        html += '</div>';
+
+        return html;
+      }
+
+      /* =====================================================================
+       * 7. MODALS (PICTO-KIEZER, GENERATOR, BEHEER, OUDERSLOT, BEVESTIGING)
+       * ===================================================================== */
+      function closeModal() {
+        uiState.modal = null;
+        pickerState = null;
+        creatorState = null;
+        kidsDraft = null;
+        confirmConfig = null;
+        mathLockState = null;
+        var root = document.getElementById('modal-root');
+        if (root) root.innerHTML = '';
+      }
+
+      function modalShell(title, bodyHtml, footHtml, maxWidthClass, closeAction) {
+        return '' +
+          '<div class="fixed inset-0 z-40 bg-[#2D2A26]/50 backdrop-blur-[2px] overflow-y-auto p-3 sm:p-5 flex items-start justify-center">' +
+          '<div class="w-full ' + (maxWidthClass || 'max-w-3xl') + ' my-3 bg-white border-2 border-[#EAE3D7] rounded-3xl shadow-2xl overflow-hidden">' +
+          '<div class="px-5 py-3.5 bg-[#FAF6EE] border-b-2 border-[#EAE3D7] flex items-center justify-between gap-3">' +
+          '<h2 class="text-lg font-extrabold text-[#2D2A26] truncate">' + title + '</h2>' +
+          '<button type="button" data-action="' + (closeAction || 'close-modal') + '" class="w-10 h-10 rounded-full bg-white border-2 border-[#DDD4C6] hover:bg-[#EFEAE0] text-[#2D2A26] text-2xl leading-none font-bold flex items-center justify-center shrink-0 transition active:scale-90" aria-label="Sluiten">&times;</button>' +
+          '</div>' +
+          '<div class="p-4 sm:p-5 max-h-[70vh] overflow-y-auto">' + bodyHtml + '</div>' +
+          (footHtml ? ('<div class="px-5 py-3.5 bg-[#FAF6EE] border-t-2 border-[#EAE3D7] flex flex-wrap items-center justify-end gap-2">' + footHtml + '</div>') : '') +
+          '</div></div>';
+      }
+
+      /* --- 7A. PICTO-KIEZER --- */
+      function openPickerModal(dayIdx, partKey) {
+        pickerState = {
+          day: parseInt(dayIdx, 10),
+          part: partKey,
+          kidId: uiState.selectedKid,
+          onceOnly: false,
+          cat: 'all',
+          search: '',
+          selectedIds: []
+        };
+        uiState.modal = 'picker';
+        renderPickerModal();
+      }
+
+      function renderPickerModal() {
+        var root = document.getElementById('modal-root');
+        if (!root || !pickerState) return;
+
+        var wkInfo = getISOWeekInfo(uiState.view === 'week' ? uiState.monday : uiState.dayDate);
+        var hasCustom = appData.pictos.some(function (x) { return x.custom; });
+
+        var body = '';
+
+        // 1. Voor wie
+        body += '<div class="mb-4">';
+        body += '<div class="text-xs font-extrabold uppercase tracking-wider text-[#7A7268] mb-2">1. Voor wie?</div>';
+        body += '<div class="flex flex-wrap gap-2">';
+        body += '<button type="button" data-action="picker-kid" data-kid="all" class="min-h-[40px] px-4 rounded-xl border-2 font-bold text-sm transition ' +
+          (pickerState.kidId === 'all' ? 'bg-[#2D2A26] border-[#2D2A26] text-white' : 'bg-white border-[#DDD4C6] text-[#2D2A26]') + '">Samen</button>';
+        for (var k = 0; k < appData.kids.length; k++) {
+          var kid = appData.kids[k];
+          var act = pickerState.kidId === kid.id;
+          body += '<button type="button" data-action="picker-kid" data-kid="' + escapeHtml(kid.id) + '" class="min-h-[40px] px-4 rounded-xl border-2 font-bold text-sm transition ' +
+            (act ? (kidPalette(kid).badge + ' border-transparent') : 'bg-white border-[#DDD4C6] text-[#2D2A26]') + '">' + escapeHtml(kid.name) + '</button>';
+        }
+        body += '</div></div>';
+
+        // 2. Herhalen
+        body += '<div class="mb-4">';
+        body += '<div class="text-xs font-extrabold uppercase tracking-wider text-[#7A7268] mb-2">2. Herhalen?</div>';
+        body += '<div class="flex flex-wrap gap-2">';
+        body += '<button type="button" data-action="picker-once" data-once="0" class="min-h-[40px] px-4 rounded-xl border-2 font-bold text-sm transition ' +
+          (!pickerState.onceOnly ? 'bg-[#2D2A26] border-[#2D2A26] text-white' : 'bg-white border-[#DDD4C6] text-[#2D2A26]') + '">Elke week</button>';
+        body += '<button type="button" data-action="picker-once" data-once="1" class="min-h-[40px] px-4 rounded-xl border-2 font-bold text-sm transition ' +
+          (pickerState.onceOnly ? 'bg-[#E09F1F] border-[#E09F1F] text-white' : 'bg-white border-[#DDD4C6] text-[#2D2A26]') + '">Alleen week ' + wkInfo.week + '</button>';
+        body += '</div></div>';
+
+        // 3. Picto kiezen
+        body += '<div class="flex flex-wrap items-center justify-between gap-2 mb-2">';
+        body += '<div class="text-xs font-extrabold uppercase tracking-wider text-[#7A7268]">3. Kies 1 of meerdere picto’s</div>';
+        body += '<button type="button" data-action="open-creator-from-picker" class="min-h-[36px] px-3.5 rounded-xl bg-[#FFF3D6] hover:bg-[#FFE8B3] border-2 border-[#EED394] text-[#7A4F01] text-xs font-extrabold">+ Zelf picto maken</button>';
+        body += '</div>';
+
+        // Zoekbalk
+        body += '<input type="text" id="inp-picker-search" value="' + escapeHtml(pickerState.search) + '" placeholder="Zoek een picto (bijv. konijn, circus, zwemles)..." class="w-full px-3.5 py-2.5 mb-2.5 rounded-2xl border-2 border-[#E0D8CA] focus:border-[#2D2A26] outline-none text-sm font-semibold">';
+
+        // Categorietabs
+        body += '<div class="flex flex-wrap gap-1.5 mb-3">';
+        for (var ct = 0; ct < PICTO_CATEGORIES.length; ct++) {
+          var cat = PICTO_CATEGORIES[ct];
+          if (cat.id === 'eigen' && !hasCustom) continue;
+          body += '<button type="button" data-action="picker-cat" data-cat="' + cat.id + '" class="min-h-[34px] px-3.5 rounded-full border-2 text-xs font-extrabold transition ' +
+            (pickerState.cat === cat.id ? 'bg-[#2D2A26] border-[#2D2A26] text-white' : 'bg-white border-[#E4DCD0] text-[#5C554C]') + '">' + escapeHtml(cat.label) + '</button>';
+        }
+        body += '</div>';
+
+        // Tegels
+        body += '<div id="picker-tiles-grid" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5">';
+        body += renderPickerTilesHtml();
+        body += '</div>';
+
+        var foot = '<button type="button" data-action="close-modal" class="min-h-[44px] px-4 rounded-2xl border-2 border-[#DDD4C6] bg-white font-bold text-sm">Annuleren</button>';
+        foot += '<button type="button" id="btn-picker-save" data-action="picker-save" class="min-h-[44px] px-5 rounded-2xl bg-[#2D2A26] hover:bg-[#44403A] text-white font-extrabold text-sm shadow-sm transition active:scale-95">Toevoegen (' + pickerState.selectedIds.length + ')</button>';
+
+        root.innerHTML = modalShell(DAY_NAMES[pickerState.day] + ' · ' + PART_LABELS[pickerState.part], body, foot, 'max-w-3xl', 'close-modal');
+      }
+
+      function renderPickerTilesHtml() {
+        var q = String(pickerState.search || '').trim().toLowerCase();
+        var html = '';
+        var count = 0;
+        for (var i = 0; i < appData.pictos.length; i++) {
+          var p = appData.pictos[i];
+          var pCat = p.custom ? 'eigen' : (p.cat || 'activiteiten');
+          if (pickerState.cat !== 'all' && pCat !== pickerState.cat) continue;
+          if (q && p.label.toLowerCase().indexOf(q) === -1) continue;
+          count++;
+          var sel = pickerState.selectedIds.indexOf(p.id) !== -1;
+          html += '<button type="button" data-action="picker-toggle" data-picto="' + escapeHtml(p.id) + '" class="relative rounded-2xl border-2 p-2.5 text-center transition active:scale-95 ' +
+            (sel ? 'bg-[#E6F2FB] border-[#2E7BB4] shadow-sm' : 'bg-[#FCFAF6] border-[#E4DCD0] hover:border-[#C5BBAE]') + '">';
+          if (sel) {
+            html += '<span class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-[#2E7BB4] text-white text-xs font-extrabold flex items-center justify-center shadow">&#10003;</span>';
+          }
+          html += '<div class="flex justify-center mb-1">' + renderArtSvg(p.art, 46, p.label, '', p.tint) + '</div>';
+          html += '<div class="text-[11px] font-extrabold text-[#2D2A26] leading-tight break-words">' + escapeHtml(p.label) + '</div>';
+          html += '</button>';
+        }
+        if (count === 0) {
+          html = '<div class="col-span-full py-6 text-center text-sm font-bold text-[#8A8276]">Geen picto gevonden. Maak hem hierboven zelf!</div>';
+        }
+        return html;
+      }
+
+      /* --- 7B. OFFLINE PICTO-GENERATOR --- */
+      function openCreatorModal(fromPicker) {
+        creatorState = {
+          word: '',
+          art: 'star',
+          manualArt: false,
+          matchInfo: null,
+          customHex: LETTER_BADGE_COLORS[1],
+          fromPicker: !!fromPicker,
+          error: ''
+        };
+        uiState.modal = 'creator';
+        renderCreatorModal();
+      }
+
+      function updateCreatorPreview() {
+        if (!creatorState) return;
+        var wInp = document.getElementById('inp-creator-word');
+        if (wInp) creatorState.word = wInp.value;
+
+        if (!creatorState.manualArt) {
+          var matched = matchArtForWord(creatorState.word);
+          creatorState.art = matched.art;
+          creatorState.matchInfo = matched.matchedWord;
+        }
+
+        var cleanWord = String(creatorState.word || '').trim();
+        var artBox = document.getElementById('creator-preview-art');
+        var wordBox = document.getElementById('creator-preview-word');
+        var infoBox = document.getElementById('creator-match-info');
+        var errBox = document.getElementById('creator-error-box');
+
+        if (artBox) artBox.innerHTML = renderArtSvg(creatorState.art, 74, cleanWord || '?', '', creatorState.customHex);
+        if (wordBox) wordBox.textContent = cleanWord || 'Jouw woord';
+        if (infoBox) {
+          if (creatorState.manualArt) {
+            infoBox.innerHTML = 'Zelf gekozen plaatje (kies hieronder gerust een andere).';
+          } else if (creatorState.matchInfo) {
+            infoBox.innerHTML = 'Automatisch herkend via: <strong>' + escapeHtml(creatorState.matchInfo) + '</strong>';
+          } else if (cleanWord.length > 0) {
+            infoBox.innerHTML = 'Geen vast trefwoord gevonden &rarr; kleurrijke letter-badge gemaakt!';
+          } else {
+            infoBox.textContent = 'Typ een woord (bijv. Pannenkoeken, Fietsen, Kapper of Logeren).';
+          }
+        }
+        if (errBox) {
+          errBox.innerHTML = creatorState.error
+            ? ('<div class="mt-2 px-3 py-2 rounded-xl bg-[#FDECEC] border border-[#F2B5B5] text-[#842C2C] text-xs font-bold">' + escapeHtml(creatorState.error) + '</div>')
+            : '';
+        }
+
+        var artBtns = document.querySelectorAll('[data-action="creator-pick-art"]');
+        for (var i = 0; i < artBtns.length; i++) {
+          var act = artBtns[i].getAttribute('data-art') === creatorState.art;
+          artBtns[i].className = 'w-12 h-12 rounded-xl border-2 flex items-center justify-center transition ' +
+            (act ? 'bg-[#E6F2FB] border-[#2E7BB4] scale-105 shadow-sm' : 'bg-white border-[#E4DCD0] hover:bg-[#FAF6EE]');
+        }
+      }
+
+      function renderCreatorModal() {
+        var root = document.getElementById('modal-root');
+        if (!root || !creatorState) return;
+
+        var body = '';
+        body += '<label class="block text-xs font-extrabold uppercase tracking-wider text-[#7A7268] mb-1.5" for="inp-creator-word">1. Welk woord komt onder het picto?</label>';
+        body += '<input type="text" id="inp-creator-word" value="' + escapeHtml(creatorState.word) + '" placeholder="Bijv. Pannenkoeken, Fietsen, Logeren..." maxlength="22" class="w-full px-4 py-3 rounded-2xl border-2 border-[#E0D8CA] focus:border-[#2D2A26] outline-none text-base font-bold">';
+        body += '<div id="creator-error-box"></div>';
+
+        body += '<div class="my-4 p-5 rounded-3xl bg-[#FAF6EE] border-2 border-[#EAE3D7] flex flex-col items-center">';
+        body += '<div class="min-w-[140px] px-5 py-4 rounded-3xl bg-white border-2 border-[#E4DCD0] shadow-sm text-center">';
+        body += '<div id="creator-preview-art" class="flex justify-center mb-1.5"></div>';
+        body += '<div id="creator-preview-word" class="text-lg font-extrabold text-[#2D2A26]"></div>';
+        body += '</div>';
+        body += '<p id="creator-match-info" class="mt-2.5 text-xs font-semibold text-[#6E675F] text-center"></p>';
+        body += '</div>';
+
+        body += '<div class="text-xs font-extrabold uppercase tracking-wider text-[#7A7268] mb-2">2. Of kies zelf een plaatje</div>';
+        body += '<div class="max-h-52 overflow-y-auto p-2 rounded-2xl border-2 border-[#EAE3D7] bg-[#FCFAF6] flex flex-wrap gap-1.5 justify-center">';
+        for (var i = 0; i < GENERATOR_ART_KEYS.length; i++) {
+          var key = GENERATOR_ART_KEYS[i];
+          body += '<button type="button" data-action="creator-pick-art" data-art="' + key + '" class="w-12 h-12 rounded-xl border-2 bg-white border-[#E4DCD0] flex items-center justify-center">' + renderArtSvg(key, 34, 'A', '', creatorState.customHex) + '</button>';
+        }
+        body += '</div>';
+
+        var foot = '<button type="button" data-action="creator-back" class="min-h-[44px] px-4 rounded-2xl border-2 border-[#DDD4C6] bg-white font-bold text-sm">Terug</button>';
+        foot += '<button type="button" data-action="creator-save" class="min-h-[44px] px-5 rounded-2xl bg-[#2D2A26] hover:bg-[#44403A] text-white font-extrabold text-sm">Picto opslaan</button>';
+
+        root.innerHTML = modalShell('Zelf picto maken', body, foot, 'max-w-2xl', 'creator-back');
+        updateCreatorPreview();
+      }
+
+      /* --- 7C. BEHEER & INSTELLINGEN (4 overzichtelijke tabs) --- */
+      function readKidsDraftFromDom() {
+        if (!kidsDraft) return;
+        for (var i = 0; i < kidsDraft.length; i++) {
+          var n = document.getElementById('inp-kid-name-' + i);
+          var s = document.getElementById('inp-kid-sym-' + i);
+          if (n) kidsDraft[i].name = n.value;
+          if (s) kidsDraft[i].symbol = s.value;
+        }
+      }
+
+      function openSettingsModal(tabName, backupText) {
+        if (tabName) settingsTab = tabName;
+        kidsDraft = cloneObj(appData.kids);
+        uiState.modal = 'settings';
+        renderSettingsModal(backupText || '');
+      }
+
+      function renderSettingsModal(backupText) {
+        var root = document.getElementById('modal-root');
+        if (!root) return;
+        if (!kidsDraft) kidsDraft = cloneObj(appData.kids);
+
+        var tabs = [
+          { id: 'kids',    label: 'Kinderen' },
+          { id: 'pictos',  label: 'Eigen picto’s' },
+          { id: 'options', label: 'Opties' },
+          { id: 'ipad',    label: 'iPad & Back-up' }
+        ];
+
+        var body = '<div class="flex flex-wrap gap-1.5 mb-4 pb-3 border-b-2 border-[#F0EAE0]">';
+        for (var t = 0; t < tabs.length; t++) {
+          var tb = tabs[t];
+          body += '<button type="button" data-action="settings-tab" data-tab="' + tb.id + '" class="min-h-[40px] px-4 rounded-xl border-2 text-sm font-extrabold transition ' +
+            (settingsTab === tb.id ? 'bg-[#2D2A26] border-[#2D2A26] text-white' : 'bg-[#FAF6EE] border-[#E4DCD0] text-[#5C554C]') + '">' + tb.label + '</button>';
+        }
+        body += '</div>';
+
+        if (settingsTab === 'kids') {
+          body += '<p class="text-xs font-semibold text-[#6E675F] mb-3">In de code staan geen namen. Pas namen, rondjes en poppetjes hier lokaal aan — die blijven alléén op deze iPad bewaard.</p>';
+          for (var ki = 0; ki < kidsDraft.length; ki++) {
+            var kd = kidsDraft[ki];
+            body += '<div class="rounded-2xl border-2 border-[#EAE3D7] bg-[#FCFAF6] p-3.5 mb-3">';
+            body += '<div class="flex items-center gap-2 mb-2.5">';
+            body += '<input type="text" id="inp-kid-name-' + ki + '" value="' + escapeHtml(kd.name) + '" placeholder="Naam" maxlength="16" class="flex-1 min-w-0 px-3.5 py-2 rounded-xl border-2 border-[#E0D8CA] bg-white text-sm font-bold">';
+            body += '<input type="text" id="inp-kid-sym-' + ki + '" value="' + escapeHtml(kd.symbol) + '" placeholder="Letter" maxlength="2" class="w-16 px-2 py-2 rounded-xl border-2 border-[#E0D8CA] bg-white text-sm font-extrabold text-center">';
+            if (kidsDraft.length > 1) {
+              body += '<button type="button" data-action="remove-kid-draft" data-idx="' + ki + '" class="w-10 h-10 rounded-xl bg-[#FDECEC] border border-[#F2B5B5] text-[#842C2C] font-extrabold text-lg shrink-0" title="Verwijder kind">&times;</button>';
+            }
+            body += '</div>';
+
+            // Kleurkiezer
+            body += '<div class="flex flex-wrap items-center gap-2 mb-2.5" id="kid-color-wrap-' + ki + '">';
+            body += '<span class="text-xs font-bold text-[#7A7268] mr-1">Kleur:</span>';
+            for (var cp = 0; cp < KID_PALETTE_KEYS.length; cp++) {
+              var ck = KID_PALETTE_KEYS[cp];
+              var cObj = KID_PALETTES[ck];
+              var cAct = kd.color === ck;
+              body += '<button type="button" data-action="pick-kid-color" data-idx="' + ki + '" data-color="' + ck + '" class="w-8 h-8 rounded-full transition ' + cObj.dot + (cAct ? ' ring-4 ring-offset-2 ring-[#2D2A26] scale-105' : ' opacity-75') + '" aria-label="' + cObj.label + '"></button>';
+            }
+            body += '</div>';
+
+            // Avatar-kiezer
+            body += '<div class="flex flex-wrap gap-1.5" id="kid-avatar-wrap-' + ki + '">';
+            for (var av = 0; av < KID_AVATAR_CHOICES.length; av++) {
+              var avKey = KID_AVATAR_CHOICES[av];
+              var aAct = kd.art === avKey;
+              body += '<button type="button" data-action="pick-kid-avatar" data-idx="' + ki + '" data-art="' + avKey + '" class="w-11 h-11 rounded-xl border-2 flex items-center justify-center transition ' +
+                (aAct ? 'bg-[#E6F2FB] border-[#2E7BB4] scale-105' : 'bg-white border-[#E4DCD0]') + '">' + renderArtSvg(avKey, 32, kd.symbol) + '</button>';
+            }
+            body += '</div></div>';
+          }
+          body += '<div class="flex flex-wrap items-center gap-2">';
+          if (kidsDraft.length < 4) {
+            body += '<button type="button" data-action="add-kid-draft" class="min-h-[42px] px-4 rounded-xl border-2 border-dashed border-[#C7BCAE] bg-white font-bold text-sm text-[#5C554C]">+ Kind toevoegen</button>';
+          }
+          body += '<button type="button" data-action="save-kids" class="min-h-[42px] px-5 rounded-xl bg-[#2D2A26] text-white font-extrabold text-sm">Opslaan</button>';
+          body += '</div>';
+        }
+
+        if (settingsTab === 'pictos') {
+          body += '<div class="mb-3"><button type="button" data-action="open-creator-from-settings" class="min-h-[42px] px-4 rounded-xl bg-[#FFF3D6] border-2 border-[#EED394] text-[#7A4F01] font-extrabold text-sm">+ Nieuw picto maken</button></div>';
+          var customList = appData.pictos.filter(function (p) { return p.custom; });
+          if (customList.length === 0) {
+            body += '<p class="text-sm font-semibold text-[#8A8276] py-6 text-center">Je hebt nog geen eigen picto’s toegevoegd.</p>';
+          } else {
+            body += '<div class="flex flex-col gap-2">';
+            for (var ci = 0; ci < customList.length; ci++) {
+              var pc = customList[ci];
+              body += '<div class="flex items-center justify-between gap-3 p-2.5 rounded-2xl border-2 border-[#EAE3D7] bg-[#FCFAF6]">';
+              body += '<div class="flex items-center gap-3">' + renderArtSvg(pc.art, 36, pc.label, '', pc.tint) + '<span class="font-extrabold text-sm">' + escapeHtml(pc.label) + '</span></div>';
+              body += '<button type="button" data-action="ask-delete-picto" data-picto="' + escapeHtml(pc.id) + '" class="min-h-[36px] px-3 rounded-xl bg-[#FDECEC] border border-[#F2B5B5] text-[#842C2C] text-xs font-extrabold">Verwijder</button>';
+              body += '</div>';
+            }
+            body += '</div>';
+          }
+        }
+
+        if (settingsTab === 'options') {
+          body += '<div class="flex flex-col gap-3">';
+
+          // Standaardweergave
+          body += '<div class="p-3.5 rounded-2xl border-2 border-[#EAE3D7] bg-[#FCFAF6] flex flex-wrap items-center justify-between gap-2">';
+          body += '<div><div class="font-extrabold text-sm">Standaard openen in</div><div class="text-xs text-[#7A7268]">Kies welk raster direct start.</div></div>';
+          body += '<div class="inline-flex gap-1.5">';
+          body += '<button type="button" data-action="set-default-view" data-view="week" class="min-h-[38px] px-3.5 rounded-xl border-2 text-xs font-extrabold ' + (appData.settings.defaultView === 'week' ? 'bg-[#2D2A26] border-[#2D2A26] text-white' : 'bg-white border-[#DDD4C6]') + '">Week</button>';
+          body += '<button type="button" data-action="set-default-view" data-view="day" class="min-h-[38px] px-3.5 rounded-xl border-2 text-xs font-extrabold ' + (appData.settings.defaultView === 'day' ? 'bg-[#2D2A26] border-[#2D2A26] text-white' : 'bg-white border-[#DDD4C6]') + '">Dag</button>';
+          body += '</div></div>';
+
+          // Schakelaars
+          body += renderToggleOption('toggle-setting-sound', 'Beloningsgeluidjes', 'Speelt een zacht deuntje bij het afvinken.', appData.settings.soundOn);
+          body += renderToggleOption('toggle-setting-speech', 'Voorleesfunctie (Nederlands)', 'Spreekt het woord uit als een kind op een picto tikt.', appData.settings.speechOn);
+          body += renderToggleOption('toggle-setting-lock', 'Ouderslot met rekensom', 'Vraagt eerst een simpele som voordat Aanpassen of Beheer opent.', appData.settings.parentLock);
+
+          // Opruimen
+          body += '<div class="p-3.5 rounded-2xl border-2 border-[#EAE3D7] bg-[#FCFAF6]">';
+          body += '<div class="font-extrabold text-sm mb-2">Opruimen &amp; herstellen</div>';
+          body += '<div class="flex flex-wrap gap-2">';
+          body += '<button type="button" data-action="ask-clear-week-checks" class="min-h-[40px] px-4 rounded-xl border-2 border-[#DDD4C6] bg-white font-bold text-xs">Vinkjes deze week wissen</button>';
+          body += '<button type="button" data-action="ask-reset-all" class="min-h-[40px] px-4 rounded-xl border-2 border-[#F2B5B5] bg-[#FDECEC] text-[#842C2C] font-bold text-xs">Standaardweek herstellen</button>';
+          body += '</div></div>';
+          body += '</div>';
+        }
+
+        if (settingsTab === 'ipad') {
+          // Stap-voor-stap "Zet op beginscherm" kaart
+          body += '<div class="rounded-2xl border-2 border-[#B4D7F2] bg-[#F2F8FD] p-4 mb-4">';
+          body += '<h3 class="font-extrabold text-[#1D4E75] text-base mb-2 flex items-center gap-2">' + renderArtSvg('ui_share', 20) + 'Als echte app op je iPad zetten</h3>';
+          body += '<ol class="list-decimal list-inside space-y-1.5 text-sm font-semibold text-[#2B465E]">';
+          body += '<li>Open jouw GitHub-adres van deze planner in <strong>Safari</strong> op de iPad.</li>';
+          body += '<li>Tik rechtsboven op de <strong>Deel-knop</strong> (het vierkantje met pijltje omhoog).</li>';
+          body += '<li>Kies <strong>Zet op beginscherm</strong> en tik op <strong>Voeg toe</strong>.</li>';
+          body += '</ol>';
+          body += '<p class="mt-2.5 text-xs font-semibold text-[#4B6E8C]">Tip: Zet het bestand in dezelfde GitHub-map (<code>planbord</code>) als <strong><code>ipad.html</code></strong> en open <code>jouwgebruikersnaam.github.io/planbord/ipad.html</code>. Dan opent hij schermvullend zonder adresbalk!</p>';
+          body += '</div>';
+
+          // Back-up (uitwisselbaar met Kobo!)
+          body += '<div class="rounded-2xl border-2 border-[#EAE3D7] bg-[#FCFAF6] p-4">';
+          body += '<div class="font-extrabold text-sm mb-1">Back-up &amp; Kobo uitwisseling</div>';
+          body += '<p class="text-xs text-[#6E675F] mb-2.5">De back-up tekst is 100% uitwisselbaar met de Kobo Glo weekplanner.</p>';
+          body += '<div class="flex flex-wrap gap-2 mb-2">';
+          body += '<button type="button" data-action="export-backup" class="min-h-[38px] px-3.5 rounded-xl border-2 border-[#DDD4C6] bg-white font-bold text-xs">Maak back-up tekst</button>';
+          body += '<button type="button" data-action="copy-backup" class="min-h-[38px] px-3.5 rounded-xl border-2 border-[#DDD4C6] bg-white font-bold text-xs">Kopieer</button>';
+          body += '<button type="button" data-action="import-backup" class="min-h-[38px] px-4 rounded-xl bg-[#2D2A26] text-white font-extrabold text-xs">Terugzetten</button>';
+          body += '</div>';
+          body += '<textarea id="backup-textarea" rows="4" placeholder="Klik op \'Maak back-up tekst\' of plak hier een eerdere back-up..." class="w-full p-3 rounded-xl border-2 border-[#E0D8CA] bg-white text-xs font-mono">' + escapeHtml(backupText || '') + '</textarea>';
+          body += '<div id="backup-error-box"></div>';
+          body += '</div>';
+        }
+
+        var foot = '<button type="button" data-action="close-modal" class="min-h-[44px] px-5 rounded-2xl bg-[#2D2A26] text-white font-extrabold text-sm">Sluiten</button>';
+        root.innerHTML = modalShell('Beheer &amp; Instellingen', body, foot, 'max-w-2xl', 'close-modal');
+      }
+
+      function renderToggleOption(action, title, desc, isOn) {
+        return '<div class="p-3.5 rounded-2xl border-2 border-[#EAE3D7] bg-[#FCFAF6] flex items-center justify-between gap-3">' +
+          '<div><div class="font-extrabold text-sm">' + title + '</div><div class="text-xs text-[#7A7268]">' + desc + '</div></div>' +
+          '<button type="button" data-action="' + action + '" class="min-w-[66px] min-h-[38px] px-3 rounded-full font-extrabold text-xs transition ' +
+          (isOn ? 'bg-[#2E9E62] text-white' : 'bg-[#DDD4C6] text-[#5C554C]') + '">' + (isOn ? 'AAN' : 'UIT') + '</button></div>';
+      }
+
+      /* --- 7D. OUDERSLOT (REKENSOM) --- */
+      function renderMathLockModal() {
+        var root = document.getElementById('modal-root');
+        if (!root || !mathLockState) return;
+        var body = '<p class="text-sm font-bold text-[#6E675F] text-center mb-3">Even checken voor papa &amp; mama</p>';
+        body += '<div class="text-4xl font-extrabold text-center text-[#2D2A26] mb-4">' + mathLockState.a + ' + ' + mathLockState.b + ' = ?</div>';
+        body += '<div class="grid grid-cols-2 gap-3">';
+        for (var i = 0; i < mathLockState.options.length; i++) {
+          var val = mathLockState.options[i];
+          body += '<button type="button" data-action="math-answer" data-val="' + val + '" class="min-h-[58px] rounded-2xl border-2 border-[#DDD4C6] bg-[#FCFAF6] hover:bg-[#FFF3D6] text-2xl font-extrabold transition active:scale-95">' + val + '</button>';
+        }
+        body += '</div>';
+        if (mathLockState.error) {
+          body += '<div class="mt-3 text-center text-xs font-extrabold text-[#B83B3B]">' + escapeHtml(mathLockState.error) + '</div>';
+        }
+        root.innerHTML = modalShell('Ouderslot', body, '', 'max-w-sm', 'close-modal');
+      }
+
+      /* --- 7E. BEVESTIGINGSVENSTER (GEEN alert/confirm) --- */
+      function openConfirmModal(title, message, okLabel, onConfirm) {
+        confirmConfig = { title: title, message: message, okLabel: okLabel || 'Ja, zeker', onConfirm: onConfirm };
+        uiState.modal = 'confirm';
+        var root = document.getElementById('modal-root');
+        if (!root) return;
+        var body = '<p class="text-base font-bold text-[#2D2A26] py-2">' + escapeHtml(message) + '</p>';
+        var foot = '<button type="button" data-action="confirm-cancel" class="min-h-[42px] px-4 rounded-xl border-2 border-[#DDD4C6] bg-white font-bold text-sm">Annuleren</button>' +
+          '<button type="button" data-action="confirm-ok" class="min-h-[42px] px-5 rounded-xl bg-[#D95D5D] text-white font-extrabold text-sm">' + escapeHtml(confirmConfig.okLabel) + '</button>';
+        root.innerHTML = modalShell(escapeHtml(title), body, foot, 'max-w-md', 'confirm-cancel');
+      }
+
+      /* =====================================================================
+       * 8. VEEGBEDIENING (SWIPE LINKS/RECHTS VOOR DAG OF WEEK)
+       * ===================================================================== */
+      var swipeStartX = 0;
+      var swipeStartY = 0;
+      var swipeTracking = false;
+
+      function attachSwipeListeners() {
+        var zone = document.getElementById('planner-swipe-zone');
+        if (!zone) return;
+        zone.addEventListener('touchstart', function (e) {
+          if (e.touches.length !== 1 || uiState.modal) return;
+          swipeStartX = e.touches[0].clientX;
+          swipeStartY = e.touches[0].clientY;
+          swipeTracking = true;
+        }, { passive: true });
+
+        zone.addEventListener('touchend', function (e) {
+          if (!swipeTracking || !e.changedTouches || e.changedTouches.length !== 1 || uiState.modal) return;
+          swipeTracking = false;
+          var dx = e.changedTouches[0].clientX - swipeStartX;
+          var dy = e.changedTouches[0].clientY - swipeStartY;
+          if (Math.abs(dx) > 75 && Math.abs(dy) < 50) {
+            if (uiState.view === 'day') {
+              uiState.dayDate = addDays(uiState.dayDate, dx < 0 ? 1 : -1);
+              uiState.monday = getMondayOfWeek(uiState.dayDate);
+            } else {
+              uiState.monday = addDays(uiState.monday, dx < 0 ? 7 : -7);
+              uiState.dayDate = cloneNoon(uiState.monday);
+            }
+            render();
+          }
+        }, { passive: true });
+      }
+
+      /* =====================================================================
+       * 9. CLICK & INPUT DELEGATIE
+       * ===================================================================== */
+      document.addEventListener('click', function (e) {
+        var target = e.target && e.target.closest ? e.target.closest('[data-action]') : null;
+        if (!target) return;
+        var action = target.getAttribute('data-action');
+
+        if (action === 'close-modal' || action === 'confirm-cancel') {
+          closeModal();
+          return;
+        }
+        if (action === 'confirm-ok') {
+          var cb = confirmConfig && confirmConfig.onConfirm;
+          closeModal();
+          if (cb) cb();
+          return;
+        }
+        if (action === 'math-answer' && mathLockState) {
+          var chosen = parseInt(target.getAttribute('data-val'), 10);
+          if (chosen === mathLockState.answer) {
+            var unlockCb = mathLockState.onUnlock;
+            closeModal();
+            if (unlockCb) unlockCb();
+          } else {
+            mathLockState.error = 'Oeps, dat is niet het goede antwoord.';
+            renderMathLockModal();
+          }
+          return;
+        }
+
+        if (action === 'toggle-audio') {
+          appData.settings.speechOn = !appData.settings.speechOn;
+          appData.settings.soundOn = appData.settings.speechOn;
+          saveData();
+          render();
+          showToast(appData.settings.speechOn ? 'Geluid & spraak AAN' : 'Stille modus AAN');
+          return;
+        }
+
+        if (action === 'toggle-edit') {
+          if (uiState.editMode) {
+            uiState.editMode = false;
+            render();
+            showToast('Kinderslot AAN');
+          } else {
+            requestParentAction(function () {
+              uiState.editMode = true;
+              render();
+              showToast('Ouder-modus AAN');
+            });
+          }
+          return;
+        }
+
+        if (action === 'open-settings') {
+          requestParentAction(function () {
+            openSettingsModal('kids');
+          });
+          return;
+        }
+
+        if (action === 'open-ipad-help') {
+          openSettingsModal('ipad');
+          return;
+        }
+
+        if (action === 'set-view') {
+          var nv = target.getAttribute('data-view');
+          uiState.view = nv;
+          if (nv === 'day') {
+            var today = cloneNoon(new Date());
+            var endSun = addDays(uiState.monday, 6);
+            uiState.dayDate = (today >= uiState.monday && today <= endSun) ? today : cloneNoon(uiState.monday);
+          }
+          render();
+          return;
+        }
+
+        if (action === 'prev-week') {
+          uiState.monday = addDays(uiState.monday, -7);
+          uiState.dayDate = cloneNoon(uiState.monday);
+          render();
+          return;
+        }
+        if (action === 'next-week') {
+          uiState.monday = addDays(uiState.monday, 7);
+          uiState.dayDate = cloneNoon(uiState.monday);
+          render();
+          return;
+        }
+        if (action === 'prev-day') {
+          uiState.dayDate = addDays(uiState.dayDate, -1);
+          uiState.monday = getMondayOfWeek(uiState.dayDate);
+          render();
+          return;
+        }
+        if (action === 'next-day') {
+          uiState.dayDate = addDays(uiState.dayDate, 1);
+          uiState.monday = getMondayOfWeek(uiState.dayDate);
+          render();
+          return;
+        }
+        if (action === 'go-today') {
+          uiState.dayDate = cloneNoon(new Date());
+          uiState.monday = getMondayOfWeek(uiState.dayDate);
+          render();
+          return;
+        }
+        if (action === 'jump-day') {
+          var jd = parseInt(target.getAttribute('data-day'), 10);
+          uiState.dayDate = addDays(uiState.monday, jd);
+          uiState.view = 'day';
+          render();
+          speakDutch(DAY_NAMES[jd] + ', ' + DAY_PICTO_WORDS[jd]);
+          return;
+        }
+        if (action === 'filter-kid') {
+          uiState.selectedKid = target.getAttribute('data-kid');
+          render();
+          return;
+        }
+
+        // Voorlezen zonder af te vinken
+        if (action === 'speak-word') {
+          e.stopPropagation();
+          var lbl = target.getAttribute('data-label');
+          if (!appData.settings.speechOn) {
+            appData.settings.speechOn = true;
+            saveData();
+            render();
+          }
+          speakDutch(lbl);
+          return;
+        }
+
+        if (action === 'speak-day') {
+          var dIdx = getDutchDayIndex(uiState.dayDate);
+          var wk = getISOWeekInfo(uiState.dayDate).key;
+          var sentence = DAY_NAMES[dIdx] + ', ' + DAY_PICTO_WORDS[dIdx] + '. ';
+          for (var p = 0; p < PART_ORDER.length; p++) {
+            var pk = PART_ORDER[p];
+            var list = getEntriesForCell(dIdx, pk, wk, uiState.selectedKid);
+            if (list.length === 0) continue;
+            var words = [];
+            for (var li = 0; li < list.length; li++) {
+              var pc = findPicto(list[li].pictoId);
+              if (pc) words.push(cleanSpeechLabel(pc.label));
+            }
+            if (words.length > 0) sentence += PART_LABELS[pk] + ': ' + words.join(', ') + '. ';
+          }
+          if (!appData.settings.speechOn) {
+            appData.settings.speechOn = true;
+            saveData();
+            render();
+          }
+          speakDutch(sentence);
+          return;
+        }
+
+        // Verwijder picto uit cel (in ouder-modus)
+        if (action === 'delete-entry') {
+          e.stopPropagation();
+          var delId = target.getAttribute('data-entry');
+          appData.entries = appData.entries.filter(function (en) { return en.id !== delId; });
+          saveData();
+          render();
+          showToast('Picto weggehaald');
+          return;
+        }
+
+        // Afvinken + zachte chime + spraak
+        if (action === 'toggle-check') {
+          var wKey = target.getAttribute('data-week');
+          var dy = parseInt(target.getAttribute('data-day'), 10);
+          var pt = target.getAttribute('data-part');
+          var enId = target.getAttribute('data-entry');
+          var wordLbl = target.getAttribute('data-label') || '';
+          var ck = getCheckKey(wKey, dy, pt, enId);
+          var markingDone = !appData.checks[ck];
+          if (markingDone) {
+            appData.checks[ck] = true;
+          } else {
+            delete appData.checks[ck];
+          }
+          saveData();
+          render();
+
+          var comp = getDayCompletion(wKey, dy);
+          if (markingDone && comp.total > 0 && comp.done === comp.total) {
+            playChime('fanfare');
+            showToast('Hoera! Alles klaar!');
+          } else {
+            playChime(markingDone ? 'done' : 'undo');
+          }
+          if (markingDone && wordLbl && appData.settings.speechOn) {
+            speakDutch(wordLbl);
+          }
+          return;
+        }
+
+        // Picto-kiezer
+        if (action === 'open-picker') {
+          openPickerModal(target.getAttribute('data-day'), target.getAttribute('data-part'));
+          return;
+        }
+        if (action === 'picker-kid' && pickerState) {
+          pickerState.kidId = target.getAttribute('data-kid');
+          renderPickerModal();
+          return;
+        }
+        if (action === 'picker-once' && pickerState) {
+          pickerState.onceOnly = target.getAttribute('data-once') === '1';
+          renderPickerModal();
+          return;
+        }
+        if (action === 'picker-cat' && pickerState) {
+          pickerState.cat = target.getAttribute('data-cat');
+          renderPickerModal();
+          return;
+        }
+        if (action === 'picker-toggle' && pickerState) {
+          var pid = target.getAttribute('data-picto');
+          var idx = pickerState.selectedIds.indexOf(pid);
+          if (idx === -1) pickerState.selectedIds.push(pid);
+          else pickerState.selectedIds.splice(idx, 1);
+          var grid = document.getElementById('picker-tiles-grid');
+          var saveBtn = document.getElementById('btn-picker-save');
+          if (grid) grid.innerHTML = renderPickerTilesHtml();
+          if (saveBtn) saveBtn.textContent = 'Toevoegen (' + pickerState.selectedIds.length + ')';
+          return;
+        }
+        if (action === 'picker-save' && pickerState) {
+          if (pickerState.selectedIds.length === 0) {
+            showToast('Kies eerst minstens 1 picto');
+            return;
+          }
+          var wkKey = getISOWeekInfo(uiState.view === 'week' ? uiState.monday : uiState.dayDate).key;
+          for (var si = 0; si < pickerState.selectedIds.length; si++) {
+            appData.entries.push({
+              id: makeId('en'),
+              day: pickerState.day,
+              part: pickerState.part,
+              pictoId: pickerState.selectedIds[si],
+              kidId: pickerState.kidId,
+              weekKey: pickerState.onceOnly ? wkKey : null
+            });
+          }
+          saveData();
+          var cnt = pickerState.selectedIds.length;
+          closeModal();
+          render();
+          showToast(cnt === 1 ? 'Picto toegevoegd!' : (cnt + ' picto’s toegevoegd!'));
+          return;
+        }
+
+        // Creator
+        if (action === 'open-creator-from-picker') {
+          openCreatorModal(true);
+          return;
+        }
+        if (action === 'open-creator-from-settings') {
+          openCreatorModal(false);
+          return;
+        }
+        if (action === 'creator-back') {
+          var backPick = creatorState && creatorState.fromPicker && pickerState;
+          creatorState = null;
+          if (backPick) {
+            uiState.modal = 'picker';
+            renderPickerModal();
+          } else {
+            openSettingsModal('pictos');
+          }
+          return;
+        }
+        if (action === 'creator-pick-art' && creatorState) {
+          creatorState.art = target.getAttribute('data-art');
+          creatorState.manualArt = true;
+          updateCreatorPreview();
+          return;
+        }
+        if (action === 'creator-save' && creatorState) {
+          var inp = document.getElementById('inp-creator-word');
+          var word = String(inp ? inp.value : creatorState.word).trim();
+          if (!word) {
+            creatorState.error = 'Typ eerst een woord in.';
+            updateCreatorPreview();
+            return;
+          }
+          var newId = makeId('cp');
+          appData.pictos.push({
+            id: newId,
+            label: word,
+            art: creatorState.art || 'star',
+            cat: 'eigen',
+            custom: true
+          });
+          saveData();
+          if (creatorState.fromPicker && pickerState) {
+            pickerState.selectedIds.push(newId);
+            creatorState = null;
+            uiState.modal = 'picker';
+            renderPickerModal();
+            showToast('Nieuwe picto gekozen!');
+          } else {
+            creatorState = null;
+            openSettingsModal('pictos');
+            render();
+            showToast('Nieuwe picto opgeslagen!');
+          }
+          return;
+        }
+
+        // Beheer tabs & acties
+        if (action === 'settings-tab') {
+          if (settingsTab === 'kids') readKidsDraftFromDom();
+          settingsTab = target.getAttribute('data-tab');
+          renderSettingsModal(document.getElementById('backup-textarea') ? document.getElementById('backup-textarea').value : '');
+          return;
+        }
+        if (action === 'pick-kid-color' && kidsDraft) {
+          readKidsDraftFromDom();
+          var kIdx = parseInt(target.getAttribute('data-idx'), 10);
+          var cKey = target.getAttribute('data-color');
+          if (kidsDraft[kIdx]) {
+            kidsDraft[kIdx].color = cKey;
+            renderSettingsModal();
+          }
+          return;
+        }
+        if (action === 'pick-kid-avatar' && kidsDraft) {
+          readKidsDraftFromDom();
+          var aIdx = parseInt(target.getAttribute('data-idx'), 10);
+          var aKey = target.getAttribute('data-art');
+          if (kidsDraft[aIdx]) {
+            kidsDraft[aIdx].art = aKey;
+            renderSettingsModal();
+          }
+          return;
+        }
+        if (action === 'add-kid-draft' && kidsDraft && kidsDraft.length < 4) {
+          readKidsDraftFromDom();
+          var nextNum = kidsDraft.length + 1;
+          kidsDraft.push({
+            id: makeId('kind'),
+            name: 'Kind ' + nextNum,
+            art: nextNum % 2 === 0 ? 'girl_dark' : 'boy_light',
+            symbol: String(nextNum),
+            color: KID_PALETTE_KEYS[(nextNum - 1) % KID_PALETTE_KEYS.length]
+          });
+          renderSettingsModal();
+          return;
+        }
+        if (action === 'remove-kid-draft' && kidsDraft && kidsDraft.length > 1) {
+          readKidsDraftFromDom();
+          var rIdx = parseInt(target.getAttribute('data-idx'), 10);
+          kidsDraft.splice(rIdx, 1);
+          renderSettingsModal();
+          return;
+        }
+        if (action === 'save-kids' && kidsDraft) {
+          readKidsDraftFromDom();
+          var cleaned = [];
+          for (var sk = 0; sk < kidsDraft.length; sk++) {
+            var nm = String(kidsDraft[sk].name || '').trim() || ('Kind ' + (sk + 1));
+            var sy = String(kidsDraft[sk].symbol || '').trim() || nm.charAt(0).toUpperCase();
+            cleaned.push({
+              id: kidsDraft[sk].id,
+              name: nm,
+              symbol: sy,
+              art: kidsDraft[sk].art || 'boy_light',
+              color: kidsDraft[sk].color || KID_PALETTE_KEYS[sk % KID_PALETTE_KEYS.length]
+            });
+          }
+          appData.kids = cleaned;
+          if (uiState.selectedKid !== 'all' && !findKid(uiState.selectedKid)) {
+            uiState.selectedKid = 'all';
+          }
+          saveData();
+          render();
+          showToast('Opgeslagen op deze iPad!');
+          return;
+        }
+
+        if (action === 'set-default-view') {
+          appData.settings.defaultView = target.getAttribute('data-view');
+          saveData();
+          renderSettingsModal();
+          showToast('Standaardweergave opgeslagen');
+          return;
+        }
+        if (action === 'toggle-setting-sound') {
+          appData.settings.soundOn = !appData.settings.soundOn;
+          saveData();
+          renderSettingsModal();
+          if (appData.settings.soundOn) playChime('done');
+          return;
+        }
+        if (action === 'toggle-setting-speech') {
+          appData.settings.speechOn = !appData.settings.speechOn;
+          saveData();
+          render();
+          renderSettingsModal();
+          if (appData.settings.speechOn) speakDutch('Voorlezen staat aan');
+          return;
+        }
+        if (action === 'toggle-setting-lock') {
+          appData.settings.parentLock = !appData.settings.parentLock;
+          saveData();
+          renderSettingsModal();
+          showToast(appData.settings.parentLock ? 'Ouderslot AAN' : 'Ouderslot UIT');
+          return;
+        }
+
+        if (action === 'ask-delete-picto') {
+          var delPid = target.getAttribute('data-picto');
+          var dp = findPicto(delPid);
+          openConfirmModal(
+            'Picto verwijderen',
+            'Weet je zeker dat je “' + (dp ? dp.label : 'deze picto') + '” wilt verwijderen?',
+            'Verwijder',
+            function () {
+              appData.pictos = appData.pictos.filter(function (p) { return p.id !== delPid; });
+              appData.entries = appData.entries.filter(function (en) { return en.pictoId !== delPid; });
+              saveData();
+              openSettingsModal('pictos');
+              render();
+              showToast('Picto verwijderd');
+            }
+          );
+          return;
+        }
+
+        if (action === 'ask-clear-week-checks') {
+          var cwk = getISOWeekInfo(uiState.view === 'week' ? uiState.monday : uiState.dayDate);
+          openConfirmModal(
+            'Vinkjes wissen',
+            'Alle afgevinkte picto’s van week ' + cwk.week + ' weer leegmaken?',
+            'Wissen',
+            function () {
+              var pref = cwk.key + '|';
+              var kept = {};
+              Object.keys(appData.checks).forEach(function (k) {
+                if (k.indexOf(pref) !== 0) kept[k] = appData.checks[k];
+              });
+              appData.checks = kept;
+              saveData();
+              render();
+              showToast('Vinkjes gewist');
+            }
+          );
+          return;
+        }
+
+        if (action === 'ask-reset-all') {
+          openConfirmModal(
+            'Standaardweek herstellen',
+            'Teruggaan naar de standaardweek met alle picto’s (zonder eigen namen)?',
+            'Herstel',
+            function () {
+              appData = normalizeData(cloneObj(STANDAARD_DATA));
+              kidsDraft = cloneObj(appData.kids);
+              uiState.selectedKid = 'all';
+              uiState.view = appData.settings.defaultView;
+              saveData();
+              render();
+              showToast('Standaardweek hersteld');
+            }
+          );
+          return;
+        }
+
+        // Back-up export / copy / import
+        if (action === 'export-backup') {
+          var ta = document.getElementById('backup-textarea');
+          if (ta) {
+            ta.value = JSON.stringify(appData);
+            showToast('Back-up tekst klaar!');
+          }
+          return;
+        }
+        if (action === 'copy-backup') {
+          var taC = document.getElementById('backup-textarea');
+          if (taC && taC.value) {
+            try {
+              taC.select();
+              document.execCommand('copy');
+              showToast('Gekopieerd!');
+            } catch (err) {
+              showToast('Selecteer en kopieer handmatig');
+            }
+          } else {
+            showToast('Maak eerst een back-up tekst');
+          }
+          return;
+        }
+        if (action === 'import-backup') {
+          var taI = document.getElementById('backup-textarea');
+          var errBox = document.getElementById('backup-error-box');
+          if (!taI || !taI.value.trim()) {
+            if (errBox) errBox.innerHTML = '<div class="mt-2 px-3 py-2 rounded-xl bg-[#FDECEC] border border-[#F2B5B5] text-[#842C2C] text-xs font-bold">Plak eerst een back-up tekst.</div>';
+            return;
+          }
+          try {
+            var parsed = JSON.parse(taI.value.trim());
+            if (!parsed || !parsed.pictos || !parsed.entries || !parsed.kids) {
+              throw new Error('Ongeldige structuur');
+            }
+            appData = normalizeData(parsed);
+            saveData();
+            closeModal();
+            render();
+            showToast('Back-up teruggezet!');
+          } catch (impErr) {
+            if (errBox) errBox.innerHTML = '<div class="mt-2 px-3 py-2 rounded-xl bg-[#FDECEC] border border-[#F2B5B5] text-[#842C2C] text-xs font-bold">Deze back-up tekst is niet geldig of onvolledig.</div>';
+          }
+        }
+      });
+
+      document.addEventListener('input', function (e) {
+        if (!e.target) return;
+        if (e.target.id === 'inp-creator-word' && creatorState) {
+          creatorState.error = '';
+          updateCreatorPreview();
+        } else if (e.target.id === 'inp-picker-search' && pickerState) {
+          pickerState.search = e.target.value;
+          var grid = document.getElementById('picker-tiles-grid');
+          if (grid) grid.innerHTML = renderPickerTilesHtml();
+        }
+      });
+
+      window.addEventListener('load', function () {
+        try {
+          render();
+        } catch (err) {
+          var root = document.getElementById('app-root');
+          if (root) {
+            root.innerHTML = '<div class="p-6 m-4 rounded-2xl bg-[#FDECEC] border-2 border-[#F2B5B5] text-[#842C2C] font-bold">Er ging iets mis bij het laden: ' + escapeHtml(err && err.message ? err.message : String(err)) + '</div>';
+          }
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
